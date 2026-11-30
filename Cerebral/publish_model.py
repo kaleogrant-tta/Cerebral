@@ -695,9 +695,11 @@ def build_insights(con, mw, results: dict, brand: pd.DataFrame, last_txn: dt.dat
             lastu = float(last.iloc[0].units)
             chg = (f0["forecast"] / lastu - 1) * 100 if lastu > 0 else 0
             if abs(chg) >= 8:
-                flag = " — a " + ("promo" if f0["promo_days"] else "takeover" if f0["takeover_days"]
-                                 else (f0["holiday_name"] or "seasonal")) + " week" \
-                    if (f0["promo_days"] or f0["takeover_days"] or f0["holiday_name"]) else ""
+                _ok = lambda v: v == v and bool(v)   # NaN != NaN, so NaN and empty both mean "no flag"
+                hol = f0["holiday_name"] if isinstance(f0["holiday_name"], str) and f0["holiday_name"].strip() else ""
+                flag = (" \u2014 a " + ("promo" if _ok(f0["promo_days"]) else "takeover" if _ok(f0["takeover_days"])
+                                    else (hol or "seasonal")) + " week") \
+                    if (_ok(f0["promo_days"]) or _ok(f0["takeover_days"]) or hol) else ""
                 add(sk, "suggestion", "info", "model-lab",
                     f"Expect {cat} around {_fmt_units(f0['forecast'])} units next week, "
                     f"{'up' if chg > 0 else 'down'} {abs(chg):.0f}% on last week{flag}.",

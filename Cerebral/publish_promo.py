@@ -237,7 +237,7 @@ def _mechanic_sql(p: dict) -> dict:
         qty, bp = float(pr["qty"]), float(pr["bundle_price"])
         md1 = f"greatest(0, base * {qty} - {bp})"            # markdown on one bundle at the base price
         bundles = f"greatest(1, floor(m_units / {qty}))"
-        price_ok = f"({avg} <= {bp / qty} * 1.05)"
+        price_ok = f"({avg} <= {bp / qty}::DOUBLE * 1.05)"
         disc_ok = f"({md1} >= 1 AND disc >= {DISC_SHARE} * {md1})" if D else "FALSE"
         qual = f"m_units >= {qty}"
         return dict(
@@ -271,7 +271,7 @@ def _mechanic_sql(p: dict) -> dict:
         buy, get = float(pr["buy"]), float(pr["get"])
         md1 = f"(base * {get})"                               # the free unit(s) in one bundle
         bundles = f"greatest(1, floor(m_units / {buy + get}))"
-        price_ok = f"(zero_line OR {avg} <= base * {buy / (buy + get)} * 1.08)"
+        price_ok = f"(zero_line OR {avg} <= base * {buy / (buy + get)}::DOUBLE * 1.08)"
         disc_ok = f"(base >= 1 AND disc >= {DISC_SHARE} * {md1})" if D else "FALSE"
         qual = f"m_units >= {buy + get}"
         return dict(
@@ -286,7 +286,7 @@ def _mechanic_sql(p: dict) -> dict:
         u, n = ("top_units", "top_net") if single else ("m_units", "m_net")
         a = f"({n} / nullif({u}, 0))"
         md = f"(base * {pct / 100.0} * {u})"
-        price_ok = f"({a} <= base * {1 - pct / 100.0} * 1.08)"
+        price_ok = f"({a} <= base * {1 - pct / 100.0}::DOUBLE * 1.08)"
         disc_ok = f"({md} >= 1 AND disc >= {DISC_SHARE} * {md})" if D else "FALSE"
         qual = f"{u} >= {qty}"
         return dict(

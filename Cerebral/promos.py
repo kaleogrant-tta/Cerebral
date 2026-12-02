@@ -253,6 +253,43 @@ PROMOS: list[dict] = [
         "params": {},
         "notes": "Redeemed as a $0 'Boarding Pass' line on the receipt",
     },
+    # ---- Kiva SBC, phase 1 (Camino) -------------------------------------
+    {
+        "id": "kiva_camino_3for65",
+        "name": "Camino Gummies & Chews, 3 for $65",
+        "mechanic": "bundle_price",
+        "brand_label": "Camino (Kiva)",
+        "brand_patterns": ["camino", "kiva"],
+        "category": "Edible",
+        # Gummies and Chews only -- Kiva chocolate is excluded by the offer.
+        "product_regex": r"(camino|gumm|chew)",
+        "exclude_brand_patterns": ["lost farm"],
+        "start": "2026-12-01", "end": "2026-12-15",
+        "stores": None,
+        "takeover": "Kiva (Camino)",
+        "program": "Kiva takeover",
+        "params": {"qty": 3, "bundle_price": 65.0},
+        "notes": "Any mix, any flavor; applies automatically at the register. "
+                 "Kiva Chocolate and Lost Farm Gummies excluded.",
+    },
+    # ---- Kiva SBC, phase 2 (all Kiva brands) ----------------------------
+    {
+        "id": "kiva_b3g1",
+        "name": "Buy 3, Get 1 Free (all Kiva brands)",
+        "mechanic": "bogo",
+        "brand_label": "Kiva / Camino / Lost Farm",
+        "brand_patterns": ["kiva", "camino", "lost farm"],
+        "category": "Edible",
+        "product_regex": None,
+        "exclude_brand_patterns": [],
+        "start": "2026-12-16", "end": "2027-01-03",
+        "stores": None,
+        "takeover": "Kiva (Camino)",
+        "program": "Kiva takeover",
+        "params": {"buy": 3, "get": 1},
+        "notes": "Mix and match across Kiva brands. Details still to come from "
+                 "Retail Ops -- check before Dec 16.",
+    },
 ]
 
 # ---------------------------------------------------------------------------

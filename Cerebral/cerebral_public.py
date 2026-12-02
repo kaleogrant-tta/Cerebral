@@ -3889,6 +3889,9 @@ TAKEOVERS = [
     {"name": "Wyld", "start": "2026-09-15", "end": "2026-10-18",
      "notes": "5-week takeover, Wyld brand only (Good Tide excluded)",
      "patterns": ["wyld"]},
+    {"name": "Kiva (Camino)", "start": "2026-12-01", "end": "2027-01-03",
+     "notes": "Kiva SBC, all 4 stores. Dec 1-15 Camino 3 for $65; Dec 16-Jan 3 B3G1 all Kiva brands",
+     "patterns": ["kiva", "camino", "lost farm"]},
 ]
 
 
@@ -4083,6 +4086,11 @@ def render_takeovers():
         'whether the whole store simply had a good month. A takeover that '
         'lifts the brand\'s sales but not its share mostly rode the '
         'tide.</div>', unsafe_allow_html=True)
+
+    # ---- campaign goal thermometers (config/takeover_goals.json) ----------
+    from takeover_thermo import render_thermometers as _render_thermo
+    if _render_thermo(takeover_daily(), TAKEOVERS, keys, STORES):
+        st.divider()
 
     # ---- promos running now (any programme), from the dash_promo_* tables --
     from takeover_promos import render_current_promos as _render_current_promos

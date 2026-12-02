@@ -1,0 +1,7 @@
+{
+  "Kiva (Camino)": {
+    "metric": "units",
+    "source": "Zipline post 'Light Up Your Holiday - The Kiva SBC starts TODAY', Dec 1 2026 (Victoria Mahon). Camino, Kiva and Lost Farm units all count.",
+    "goals": {"1": 5750, "2": 4260, "3": 1860, "4": 3850}
+  }
+}

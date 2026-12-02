@@ -9,7 +9,8 @@ section in a headless Chromium and save one PNG per section.
     python dev/screenshot.py --url http://localhost:8501   # use an app that is already running
     python dev/screenshot.py --width 390 --height 844 --out dev/shots/phone   # phone-sized
 
-Works with both layouts: a row of st.tabs, or the newer pill strip. Section names
+Works with all three layouts: a row of st.tabs, the single pill strip, or the
+grouped navigation (a row of groups with that group's sections under it). Section names
 are read from the page itself, so nothing here needs updating when tabs change.
 
 Needs:  pip install playwright   (the browser itself is already installed at
@@ -105,6 +106,39 @@ def settle(page, extra=0.8, timeout=60):
     time.sleep(extra)
 
 
+def _pill_labels(page, css):
+    loc = page.locator(css)
+    if not loc.count():
+        return []
+    return [b.inner_text().strip() for b in loc.first.locator("button").all()]
+
+
+def find_grouped(page):
+    """Grouped navigation: a top row of pills (key nav_group) and, under it, the
+    sections of the group that is open (key nav_sec_<group>). Returns a list of
+    (group, section) pairs, or [] when the page does not use that layout."""
+    groups = _pill_labels(page, ".st-key-nav_group")
+    pairs = []
+    for g in groups:
+        page.locator(".st-key-nav_group button", has_text=re.compile(rf"^\s*{re.escape(g)}\s*$")).first.click()
+        settle(page, extra=0.3)
+        subs = _pill_labels(page, '[class*="st-key-nav_sec_"]')
+        pairs.extend((g, s) for s in subs) if subs else pairs.append((g, None))
+    return pairs
+
+
+def click_grouped(page, group, section):
+    b = page.locator(".st-key-nav_group button", has_text=re.compile(rf"^\s*{re.escape(group)}\s*$")).first
+    if b.get_attribute("aria-checked") != "true":
+        b.click()
+        settle(page, extra=0.3)
+    if section:
+        sb = page.locator('[class*="st-key-nav_sec_"] button',
+                          has_text=re.compile(rf"^\s*{re.escape(section)}\s*$")).first
+        if sb.get_attribute("aria-checked") != "true":
+            sb.click()
+
+
 def find_sections(page):
     """Return (mode, labels). mode is 'tabs' or 'pills'."""
     tab_lists = page.locator('[data-baseweb="tab-list"]')
@@ -196,8 +230,22 @@ def main() -> int:
             settle(page, extra=1.5)
 
             mode, labels = "none", []
+            grouped = {}                                         # section label -> (group, section)
             for _ in range(40):                                  # sections appear a moment after the title
-                mode, labels = find_sections(page)
+                if page.locator(".st-key-nav_group").count():
+                    pairs = find_grouped(page)
+                    # a group with a single section has no second row; name it after its ?tab= slug
+                    for g, s in pairs:
+                        if s is None:
+                            click_grouped(page, g, None)
+                            settle(page, extra=0.3)
+                            m = re.search(r"[?&]tab=([^&#]+)", page.url)
+                            grouped[m.group(1) if m else g] = (g, None)
+                        else:
+                            grouped[s] = (g, s)
+                    mode, labels = "grouped", list(grouped)
+                else:
+                    mode, labels = find_sections(page)
                 if labels:
                     break
                 time.sleep(0.5)
@@ -211,7 +259,9 @@ def main() -> int:
             for idx, label in enumerate(labels):
                 if only and label.lower() not in only and slug(label) not in only:
                     continue
-                if mode != "none":
+                if mode == "grouped":
+                    click_grouped(page, *grouped[label])
+                elif mode != "none":
                     click_section(page, mode, label, idx)
                 settle(page)
                 exc = page.locator('[data-testid="stException"]').count()

@@ -75,6 +75,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 import charts
+import ui
 
 DOW_ORDER = [1, 2, 3, 4, 5, 6, 7]
 DOW_NAME = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
@@ -232,7 +233,6 @@ def _trough_chart(dow: pd.DataFrame, stores: dict, store: int,
     of the maths: are you filling a trough or paying for a peak?
     """
     fig = go.Figure()
-    palette = ["#8AA6A3", "#B4472F", "#8AA6A3", "#8AA6A3"]
     for i, sk in enumerate(sorted(dow["store_key"].unique())):
         if sk == 0:
             continue
@@ -246,17 +246,18 @@ def _trough_chart(dow: pd.DataFrame, stores: dict, store: int,
             x=[DOW_SHORT[d] for d in DOW_ORDER], y=idx.values,
             mode="lines+markers", name=stores.get(sk, str(sk)),
             line=dict(width=3.5 if focus else 1.5,
-                      color=(accent or "#B4472F") if focus
-                            else "rgba(0,0,0,0.22)"),
+                      color=(accent or charts.color("accent")) if focus
+                            else charts._rgba(charts.color("muted"), 0.45)),
             marker=dict(size=7 if focus else 4),
             hovertemplate="%{fullData.name} %{x}: %{y:.0f}<extra></extra>"))
 
     for d in scope_days:
         fig.add_vrect(x0=DOW_SHORT[d], x1=DOW_SHORT[d],
-                      fillcolor="rgba(180,71,47,0.10)", line_width=14,
-                      layer="below")
+                      fillcolor=charts._rgba(charts.color("warn"), 0.14),
+                      line_color=charts._rgba(charts.color("warn"), 0.14),
+                      line_width=14, layer="below")
 
-    fig.add_hline(y=100, line=dict(color="rgba(0,0,0,0.3)", dash="dot"))
+    fig.add_hline(y=100, line=dict(color=charts.color("muted"), dash="dot"))
     fig.update_layout(yaxis=dict(title="Index vs store average"))
     return fig
 
@@ -274,12 +275,13 @@ def _breakeven_curve(m_p, m_a, ratio, sigma, k, depth, lift,
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=depths * 100, y=req * 100, mode="lines",
-        line=dict(color=accent or "#2E7D74", width=3),
+        line=dict(color=accent or charts.color("accent"), width=3),
         name="Volume needed to break even",
         hovertemplate="%{x:.0f}% off needs %{y:,.0f}% more<extra></extra>"))
     fig.add_trace(go.Scatter(
         x=[depth * 100], y=[lift * 100], mode="markers",
-        marker=dict(color="#B4472F", size=13, symbol="diamond"),
+        marker=dict(color=charts.color("warn"), size=13, symbol="diamond",
+                    line=dict(color=charts.color("ink"), width=1)),
         name="What you are assuming",
         hovertemplate="Your plan: %{x:.0f}% off, "
                       "%{y:,.0f}% more<extra></extra>"))
@@ -301,13 +303,14 @@ def render_channel_promo(q, keys, stores, heading=None, table_exists=None,
         st.markdown(f"#### {title}")
 
     if table_exists and not table_exists("dash_channel_dow"):
-        st.info("dash_channel_dow is not in the published database. Run "
-                "publish.py, then publish_channel.py, then reload.")
+        ui.empty("dash_channel_dow is not in the published database. Run "
+                 "publish.py, then publish_channel.py, then reload.",
+                 title="No channel data yet")
         return
 
     dow = _load_dow(q)
     if dow.empty:
-        st.info("No channel data published.")
+        ui.empty("No channel data published.")
         return
 
     window = int(pd.to_numeric(dow["window_days"], errors="coerce").max() or 0)
@@ -390,17 +393,18 @@ def render_channel_promo(q, keys, stores, heading=None, table_exists=None,
 
     k, k_n, k_fallback = _load_k(q, store, promoted, at_risk or promoted)
 
-    s1, s2, s3, s4 = st.columns(4)
-    s1.metric("Promoted channel net", _money(net_p),
-              help=f"{bask_p:,.0f} baskets over {scope_day_count:,.0f} days.")
-    s2.metric("At-risk channel net", _money(net_a),
-              help="Same store, same days, everything not discounted.")
-    s3.metric("Size ratio", f"{ratio:,.1f}×",
-              help="At-risk net divided by promoted net. This multiplies "
-                   "the switching cost.")
-    s4.metric("Basket-size ratio k", f"{k:,.2f}",
-              help=f"Measured within-customer across {k_n:,} people"
-                   + (" chain-wide." if k_fallback else " at this store."))
+    ui.kpi_row([
+        ui.kpi("Promoted channel net", _money(net_p),
+               help=f"{bask_p:,.0f} baskets over {scope_day_count:,.0f} days."),
+        ui.kpi("At-risk channel net", _money(net_a),
+               help="Same store, same days, everything not discounted."),
+        ui.kpi("Size ratio", f"{ratio:,.1f}\u00d7",
+               help="At-risk net divided by promoted net. This multiplies "
+                    "the switching cost."),
+        ui.kpi("Basket-size ratio k", f"{k:,.2f}",
+               help=f"Measured within-customer across {k_n:,} people"
+                    + (" chain-wide." if k_fallback else " at this store.")),
+    ])
 
     if k_fallback:
         _note(
@@ -427,7 +431,7 @@ def render_channel_promo(q, keys, stores, heading=None, table_exists=None,
     sim = simulate(net_p, m_p, net_a, m_a, depth, sigma, k, lift)
 
     # --------------------------------------------------------- verdict
-    st.markdown("### The number that decides it")
+    st.markdown("##### The number that decides it")
 
     if sim["below_cost"]:
         st.error(
@@ -468,13 +472,14 @@ def render_channel_promo(q, keys, stores, heading=None, table_exists=None,
             f"every customer pulled across is a loss. Keep the offer off "
             f"in-store signage.")
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Margin change", _signed(sim["d_margin"]))
-    m2.metric("Net sales change", _signed(sim["d_net"]))
-    m3.metric("Discount spend", _money(sim["spend"]))
-    m4.metric("Margin rate after",
-              "—" if sim["new_net"] <= 0
-              else _pct(sim["new_margin"] / sim["new_net"]))
+    ui.kpi_row([
+        ui.kpi("Margin change", _signed(sim["d_margin"])),
+        ui.kpi("Net sales change", _signed(sim["d_net"])),
+        ui.kpi("Discount spend", _money(sim["spend"])),
+        ui.kpi("Margin rate after",
+               "\u2014" if sim["new_net"] <= 0
+               else _pct(sim["new_margin"] / sim["new_net"])),
+    ])
 
     _note(
         "Figures cover the whole store on the promoted days, not just the "
@@ -483,7 +488,7 @@ def render_channel_promo(q, keys, stores, heading=None, table_exists=None,
         "count cannibalised sales as a win.")
 
     # ------------------------------------------------------------- curve
-    st.markdown("### How the bar moves with depth")
+    st.markdown("##### How the bar moves with depth")
     charts.show(
         _breakeven_curve(m_p, m_a, ratio, sigma, k, depth, lift, accent),
         key="chp_breakeven", kind="curve")
@@ -493,15 +498,17 @@ def render_channel_promo(q, keys, stores, heading=None, table_exists=None,
     if not stick.empty:
         sel = stick[stick["channel"].isin(promoted)]
         if not sel.empty:
-            st.markdown("### Does the channel stick?")
-            cols = st.columns(len(sel))
-            for col, (_, r) in zip(cols, sel.iterrows()):
-                col.metric(
-                    f"{r['channel']} — came back",
-                    _pct(float(r["repeat_rate"])),
-                    help=f"{float(r['first_timers']):,.0f} first-time users; "
-                         f"{float(r['avg_later_baskets']):,.2f} later baskets "
-                         f"on average.")
+            st.markdown("##### Does the channel stick?")
+            # one card would stretch across the page: keep it card-sized
+            box = st.columns([1, 2])[0] if len(sel) == 1 else st.container()
+            with box:
+              ui.kpi_row([
+                ui.kpi(f"{r['channel']} \u2014 came back",
+                       _pct(float(r["repeat_rate"])),
+                       help=f"{float(r['first_timers']):,.0f} first-time users; "
+                            f"{float(r['avg_later_baskets']):,.2f} later baskets "
+                            f"on average.")
+                for _, r in sel.iterrows()])
             _note(
                 "Of customers whose <i>first</i> basket in this channel "
                 "landed in the lookback, the share who used it again. This "
@@ -512,19 +519,23 @@ def render_channel_promo(q, keys, stores, heading=None, table_exists=None,
                 "would have adopted anyway.")
 
     # ------------------------------------------- what they already get
-    st.markdown("### What these days already cost you")
+    st.markdown("##### What these days already cost you")
     anchor = (scope.groupby("channel")
                    .agg(baskets=("baskets", "sum"), net=("net", "sum"),
                         discount=("discount", "sum")))
     anchor["rate"] = anchor["discount"] / (anchor["net"] + anchor["discount"])
     show = pd.DataFrame({
         "Channel": anchor.index,
-        "Baskets": [f"{v:,.0f}" for v in anchor["baskets"]],
-        "Net": [_money(v) for v in anchor["net"]],
-        "Discount given": [_money(v) for v in anchor["discount"]],
-        "Rate": [_pct(v, 2) for v in anchor["rate"]],
+        "Baskets": pd.to_numeric(anchor["baskets"], errors="coerce").round(0).values,
+        "Net": pd.to_numeric(anchor["net"], errors="coerce").round(0).values,
+        "Discount given": pd.to_numeric(anchor["discount"], errors="coerce").round(0).values,
+        "Rate": (pd.to_numeric(anchor["rate"], errors="coerce") * 100).values,
     })
-    st.dataframe(show, hide_index=True, use_container_width=True)
+    # numbers stay numbers (right-aligned, sortable); printed as before
+    st.dataframe(show.style.format({
+        "Baskets": "{:,.0f}", "Net": _money, "Discount given": _money,
+        "Rate": lambda v: _pct(v / 100, 2)}, na_rep="\u2014"),
+        hide_index=True, use_container_width=True)
     _note(
         "Discount is recorded against the whole basket, so this is a basket-"
         "level rate and it is honest at channel grain — unlike the brand "

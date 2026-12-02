@@ -36,17 +36,43 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 import charts
+import heat
+import ui
 
 from heat import show_heat, matrix_heat
 
 TIER_ORDER = ["Frequent Flyer", "Travel Club", "Non-Loyalty"]
 
-# Aqua / red / brown from the house palette, in descending tier value.
-TIER_COLORS = {
-    "Frequent Flyer": "#00FFD4",
-    "Travel Club":    "#F73400",
-    "Non-Loyalty":    "#5C3E34",
-}
+
+def _tier_colors():
+    """Tier colours from the shared chart palette (theme.css), in descending
+    tier value: teal, marigold, and the warm grey used for context series."""
+    return {
+        "Frequent Flyer": charts.color("series-3"),
+        "Travel Club":    charts.color("series-2"),
+        "Non-Loyalty":    charts.color("muted"),
+    }
+
+
+def _rgb(name):
+    h = charts.color(name).lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _mix(a, b, t):
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _heat_palettes():
+    """Table tints on the Departures palette, registered with heat.py under
+    their own names (the stock blue / green / red ramps are left alone).
+    Light end is the card colour so low values sit flat on the page."""
+    card = _rgb("card")
+    for name, tok in (("dep-data", "accent"), ("dep-alt", "series-3"),
+                      ("dep-cost", "bad"), ("dep-quiet", "muted")):
+        dark = _rgb(tok)
+        heat.PALETTES[name] = (_mix(card, dark, .06),
+                               _mix(card, dark, .62 if tok == "muted" else .85))
 
 # The Non-Stop register went live in ISO week 40 of 2025. Anything earlier is
 # missing instrumentation, not absent demand.
@@ -154,17 +180,24 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
     H = heading or (lambda t, term=None: st.markdown(f"##### {t}"))
 
     if table_exists and not table_exists("dash_loyalty_week"):
-        st.info(
+        ui.empty(
             "Loyalty tables have not been published yet. Run "
             "`loyalty_ingest.py` against the source database, then "
             "`publish.py`.")
         return
 
+    S = lambda t: st.markdown(f"#### {t}")      # section heading (H = table / chart title)
+    _heat_palettes()
+    TIER_COLORS = _tier_colors()
+    ui.section("Loyalty", kicker="Customers",
+               blurb="What each tier spends, how often they shop, and what "
+                     "they redeem.")
+
     where, is_chain = _store_clause(keys, stores)
 
     wk = q(f"SELECT * FROM dash_loyalty_week WHERE {where}")
     if wk.empty:
-        st.info("No loyalty data published for the selected stores.")
+        ui.empty("No loyalty data published for the selected stores.")
         return
 
     if howto:
@@ -178,7 +211,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
 
     wkv = _clip(wk, keep)
     if wkv.empty:
-        st.info("No loyalty data in the selected week range.")
+        ui.empty("No loyalty data in the selected week range.")
         return
 
     # Tier is each customer's CURRENT tier, applied to all of their history.
@@ -195,13 +228,15 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
     summ = _derive(_order(wkv.groupby("tier", as_index=False).agg(agg)))
 
     # ---- headline ---------------------------------------------------------
-    cols = st.columns(len(summ))
-    for c, (_, r) in zip(cols, summ.iterrows()):
-        c.metric(r.tier, _money2(r.atv), "average basket",
-                 help="Net sales divided by baskets for this tier over the "
-                      "weeks shown. Unaffected by a partial trailing week, "
-                      "since it is already a per-basket figure.")
-        c.caption(f"{r.baskets:,.0f} baskets · {_money(r.net)}")
+    # "average basket" says what the number is, so it is a note, not a change.
+    ui.kpi_row([
+        ui.kpi(r.tier, _money2(r.atv),
+               note=f"average basket \u00b7 {r.baskets:,.0f} baskets "
+                    f"\u00b7 {_money(r.net)}",
+               help="Net sales divided by baskets for this tier over the "
+                    "weeks shown. Unaffected by a partial trailing week, "
+                    "since it is already a per-basket figure.")
+        for _, r in summ.iterrows()])
 
     st.caption(
         f"Tiers below are shown {cur_tier}. Each customer's tier today is "
@@ -217,7 +252,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
     st.divider()
 
     # ---- how much they shop ----------------------------------------------
-    H(f"How much they shop, {cur_tier}")
+    S(f"How much they shop, {cur_tier}")
     show = summ.copy()
     show["share"] = show.net / show.net.sum()
     show_heat(st, pd.DataFrame({
@@ -228,9 +263,9 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
         "Average basket": show.atv,
         "Baskets per customer-week": show.baskets_per_cust,
         "Net per customer-week": show.net_per_cust,
-    }), shading={"Share of net": "slate", "Average basket": "green",
-                 "Baskets per customer-week": "blue",
-                 "Net per customer-week": "green"},
+    }), shading={"Share of net": "dep-quiet", "Average basket": "dep-data",
+                 "Baskets per customer-week": "dep-alt",
+                 "Net per customer-week": "dep-data"},
         fmt={"Baskets": "{:,.0f}", "Net sales": "${:,.0f}",
              "Share of net": "{:.1%}", "Average basket": "${:,.2f}",
              "Baskets per customer-week": "{:.2f}",
@@ -255,13 +290,13 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
                 "On roster": ros.roster,
                 "Has ever transacted": ros.transacted,
                 "Dormant": ros.dormant,
-            }), shading={"Dormant": "red"},
+            }), shading={"Dormant": "dep-cost"},
                 fmt={"On roster": "{:,.0f}",
                      "Has ever transacted": "{:,.0f}",
                      "Dormant": "{:.1%}"})
             st.caption(
                 "Roster counts are chain-wide and do not follow the store "
-                "filter — membership belongs to a person, not a shop.")
+                "filter \u2014 membership belongs to a person, not a shop.")
 
     st.divider()
 
@@ -270,7 +305,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
         cw = _clip(q(f"SELECT * FROM dash_loyalty_channel_week WHERE {where}"),
                    keep)
         if not cw.empty:
-            H("By channel")
+            S("By channel")
             g = _derive(cw.groupby(["tier", "channel"], as_index=False)
                         .agg({"customers": "sum", "baskets": "sum",
                               "net": "sum", "redeem_baskets": "sum"}))
@@ -279,16 +314,18 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
             with L:
                 piv = g.pivot(index="tier", columns="channel", values="atv")
                 piv = piv.reindex([t for t in TIER_ORDER if t in piv.index])
-                st.caption("Average basket")
-                _wide(st.dataframe, _fmt_df(piv, _money2))
+                H("Average basket")
+                _wide(st.dataframe, _fmt_df(piv, _money2)
+                      .rename_axis("Tier").rename_axis(None, axis=1))
             with R:
                 mix = g.copy()
                 mix["share"] = mix.net / mix.groupby("tier").net \
                                            .transform("sum")
                 pm = mix.pivot(index="tier", columns="channel", values="share")
                 pm = pm.reindex([t for t in TIER_ORDER if t in pm.index])
-                st.caption("Share of the tier's net sales")
-                _wide(st.dataframe, _fmt_df(pm, _pct))
+                H("Share of the tier's net sales")
+                _wide(st.dataframe, _fmt_df(pm, _pct)
+                      .rename_axis("Tier").rename_axis(None, axis=1))
 
             fig = px.bar(g, x="channel", y="atv", color="tier",
                          barmode="group",
@@ -314,7 +351,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
     st.divider()
 
     # ---- redemptions ------------------------------------------------------
-    H("Redemptions")
+    S("Redemptions")
     red = summ.copy()
     red["share"] = red.redeem_value / red.redeem_value.sum()
     show_heat(st, pd.DataFrame({
@@ -323,9 +360,9 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
         "Redemption value": red.redeem_value,
         "Share of all redemption value": red["share"],
         "As % of net sales": red.redeem_pct_net,
-    }), shading={"Baskets with a redemption": "blue",
-                 "Share of all redemption value": "slate",
-                 "As % of net sales": "red"},
+    }), shading={"Baskets with a redemption": "dep-data",
+                 "Share of all redemption value": "dep-quiet",
+                 "As % of net sales": "dep-cost"},
         fmt={"Baskets with a redemption": "{:.1%}",
              "Redemption value": "${:,.0f}",
              "Share of all redemption value": "{:.1%}",
@@ -334,7 +371,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
     st.caption(
         "The Frequent Flyer audience carries a 2x points multiplier, so FF "
         "members accrue at double rate and shop far more often. Much of the "
-        "redemption gap is mechanical rather than behavioural — the programme "
+        "redemption gap is mechanical rather than behavioural \u2014 the programme "
         "working as designed, not overspend. Judge the rate by comparing "
         "redemption value against net sales within each tier, not by "
         "comparing tiers to each other.")
@@ -366,7 +403,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
         bins = _clip(q(f"SELECT * FROM dash_loyalty_bins WHERE {where}"), keep)
         if not bins.empty:
             st.divider()
-            H("Order value distribution")
+            S("Order value distribution")
             b = (bins.groupby(["tier", "bin_label", "bin_order"],
                               as_index=False)
                  .agg(baskets=("baskets", "sum"), net=("net", "sum"))
@@ -379,23 +416,26 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
                                  "Below $100"] if x in set(b.bin_label)]
             tiers = [t for t in TIER_ORDER if t in set(b.tier)]
 
-            st.caption("Share of each tier's baskets")
-            sh = b.pivot(index="bin_label", columns="tier", values="share")
-            sh = sh.reindex(order)[[t for t in tiers if t in sh.columns]]
-            matrix_heat(st, sh, fmt="{:.0%}", palette="blue", axis="table")
-
-            st.caption("Average basket within each band")
-            av = b.pivot(index="bin_label", columns="tier", values="aov")
-            av = av.reindex(order)[[t for t in tiers if t in av.columns]]
-            matrix_heat(st, av, fmt="${:,.0f}", palette="green",
-                        axis="table")
+            L, R = st.columns(2)
+            with L:
+                H("Share of each tier's baskets")
+                sh = b.pivot(index="bin_label", columns="tier", values="share")
+                sh = sh.reindex(order)[[t for t in tiers if t in sh.columns]]
+                matrix_heat(st, sh.rename_axis("Order value"), fmt="{:.0%}",
+                            palette="dep-data", axis="table")
+            with R:
+                H("Average basket within each band")
+                av = b.pivot(index="bin_label", columns="tier", values="aov")
+                av = av.reindex(order)[[t for t in tiers if t in av.columns]]
+                matrix_heat(st, av.rename_axis("Order value"),
+                            fmt="${:,.0f}", palette="dep-alt", axis="table")
 
             with st.expander("Basket counts"):
                 ct = b.pivot(index="bin_label", columns="tier",
                              values="baskets")
                 ct = ct.reindex(order)[[t for t in tiers if t in ct.columns]]
-                matrix_heat(st, ct, fmt="{:,.0f}", palette="slate",
-                            axis="table")
+                matrix_heat(st, ct.rename_axis("Order value"),
+                            fmt="{:,.0f}", palette="dep-quiet", axis="table")
 
             st.caption(
                 "Bands match the discount thresholds, so the middle row is "
@@ -405,7 +445,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
     st.divider()
 
     # ---- trend ------------------------------------------------------------
-    H(f"Average basket by week, {cur_tier}")
+    S(f"Average basket by week, {cur_tier}")
     t = wkv.copy()
     t["wk_date"] = _wk_date(t)
     t["atv"] = pd.to_numeric(t.net, errors="coerce") / \
@@ -448,8 +488,8 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
                 piv = g.pivot(index="category", columns="tier", values="share")
                 piv = piv[[c for c in TIER_ORDER if c in piv.columns]]
                 piv = piv.sort_values(piv.columns[0], ascending=False)
-                matrix_heat(st, piv, fmt="{:.1%}", palette="blue",
-                            axis="column")
+                matrix_heat(st, piv.rename_axis("Category"), fmt="{:.1%}",
+                            palette="dep-data", axis="column")
 
     # ---- method -----------------------------------------------------------
     with st.expander("Method and caveats"):
@@ -468,7 +508,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
         st.markdown(
             """
 **Tiers.** *Frequent Flyer* is the Dutchie `Travel Club Frequent Flyer`
-discount group, reconciled against the Alpine IQ audience of the same name —
+discount group, reconciled against the Alpine IQ audience of the same name \u2014
 the two agree to within about 1%. *Travel Club* is an Alpine IQ loyalty
 member who is not a Frequent Flyer. *Non-Loyalty* is everyone else.
 
@@ -476,7 +516,7 @@ member who is not a Frequent Flyer. *Non-Loyalty* is everyone else.
 to customers who already spend heavily. The gap between Frequent Flyer and
 the other tiers is descriptive and must not be read as the effect of
 membership. The Travel Club against Non-Loyalty comparison is far less
-affected, because Travel Club is opt-in rather than hand-picked — that is the
+affected, because Travel Club is opt-in rather than hand-picked \u2014 that is the
 more honest measure of what the loyalty programme is worth.
 
 **Aggregates only.** This dashboard reads pre-aggregated tables. Cells

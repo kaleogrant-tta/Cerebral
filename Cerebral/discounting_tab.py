@@ -62,6 +62,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import charts
+import ui
 import streamlit as st
 
 # Offer-name taxonomy. Order matters: substitutions are matched before the
@@ -196,7 +197,7 @@ def _order_types(df, col="Discount type"):
 
 # --------------------------------------------------- what discounting costs
 
-def _render_cost(q, where, keep, H, accent, pal, table_exists):
+def _render_cost(q, where, keep, H, S, accent, pal, table_exists):
     """Window-scoped discount cost, from dash_discount_day.
 
     This is the money actually taken off at the till: every discount the POS
@@ -207,7 +208,7 @@ def _render_cost(q, where, keep, H, accent, pal, table_exists):
     else in the published data isolates it.
     """
     if table_exists and not table_exists("dash_discount_day"):
-        st.info(
+        ui.empty(
             "Discount tables have not been published yet. The POS export "
             "carries DiscountAmt at basket level; run `backfill_discount.py` "
             "then `publish.py` to populate them.")
@@ -220,7 +221,7 @@ def _render_cost(q, where, keep, H, accent, pal, table_exists):
         WHERE {where}
     """)
     if day.empty:
-        st.info("No discount data for the selected stores.")
+        ui.empty("No discount data for the selected stores.")
         return
 
     day["day"] = pd.to_datetime(day["day"])
@@ -231,7 +232,7 @@ def _render_cost(q, where, keep, H, accent, pal, table_exists):
         day = day[[(y, w) in keep
                    for y, w in zip(day.iso_year, day.iso_week)]]
     if day.empty:
-        st.info("No discount data in the selected weeks.")
+        ui.empty("No discount data in the selected weeks.")
         return
 
     disc = day.discount.sum()
@@ -240,35 +241,38 @@ def _render_cost(q, where, keep, H, accent, pal, table_exists):
     gross = day.gross.sum()
     net = day.net.sum()
 
-    H("What discounting costs")
+    S("What discounting costs")
     st.markdown(
         '<p class="note">Money taken off at the till, scoped to the weeks '
         'slider and store filter. <b>Loyalty</b> is the part attributable to '
         'loyalty offers; <b>everything else</b> is group and employee '
         'discounts, first-responder and retail-worker rates, promo codes and '
-        'manual write-downs. The two are not additive — loyalty is a '
+        'manual write-downs. The two are not additive \u2014 loyalty is a '
         '<i>subset</i> of total discount, so the remainder is what the rest '
         'of the discount programme costs.</p>', unsafe_allow_html=True)
 
-    m = st.columns(4)
-    m[0].metric("Total discount", _money(disc),
-                help="Every discount the till applied, in the window.")
-    m[1].metric("Loyalty portion", _money(loy),
-                help="The part attributable to loyalty offers.")
-    m[2].metric("Everything else", _money(other),
-                help="Group, employee, first-responder, promo and manual "
-                     "discounts — total minus loyalty.")
-    m[3].metric("Discount rate", _pct(disc / gross * 100 if gross else 0),
-                help="Discount as a share of gross (net + discount).")
+    ui.kpi_row([
+        ui.kpi("Total discount", _money(disc),
+               help="Every discount the till applied, in the window."),
+        ui.kpi("Loyalty portion", _money(loy),
+               help="The part attributable to loyalty offers."),
+        ui.kpi("Everything else", _money(other),
+               help="Group, employee, first-responder, promo and manual "
+                    "discounts \u2014 total minus loyalty."),
+        ui.kpi("Discount rate", _pct(disc / gross * 100 if gross else 0),
+               help="Discount as a share of gross (net + discount)."),
+    ])
+    ui.kpi_row([
+        ui.kpi("Discounted baskets", f"{int(day.discounted_baskets.sum()):,}"),
+        ui.kpi("All baskets", f"{int(day.baskets.sum()):,}"),
+        ui.kpi("% of baskets discounted",
+               _pct(day.discounted_baskets.sum()
+                    / max(day.baskets.sum(), 1) * 100)),
+        ui.kpi("Avg discount per discounted basket",
+               f"${disc / max(day.discounted_baskets.sum(), 1):,.2f}"),
+    ])
 
-    m2 = st.columns(4)
-    m2[0].metric("Discounted baskets", f"{int(day.discounted_baskets.sum()):,}")
-    m2[1].metric("All baskets", f"{int(day.baskets.sum()):,}")
-    m2[2].metric("% of baskets discounted",
-                 _pct(day.discounted_baskets.sum()
-                      / max(day.baskets.sum(), 1) * 100))
-    m2[3].metric("Avg discount per discounted basket",
-                 f"${disc / max(day.discounted_baskets.sum(), 1):,.2f}")
+    H("Discount by week, loyalty against everything else")
 
     # --- weekly trend, loyalty vs the rest --------------------------------
     wk = (day.groupby(["iso_year", "iso_week"])
@@ -285,22 +289,23 @@ def _render_cost(q, where, keep, H, accent, pal, table_exists):
     fig.add_bar(x=wk.day, y=wk.loyalty, name="Loyalty",
                 marker_color=accent, opacity=.85)
     fig.add_bar(x=wk.day, y=wk.other, name="Everything else",
-                marker_color=pal[1] if len(pal) > 1 else "#B4632B",
+                marker_color=pal[1] if len(pal) > 1 else charts.color("warn"),
                 opacity=.85)
     fig.add_scatter(x=wk.day, y=wk.rate, name="Discount rate %",
                     yaxis="y2", mode="lines",
-                    line=dict(color="#7A8590", width=2))
+                    line=dict(color=charts.color("ink"), width=2,
+                              dash="dot"))
     fig.update_layout(
         barmode="stack",
         yaxis=dict(title="Discount $", tickformat=charts.fmt_money()),
         yaxis2=dict(title="Rate %", overlaying="y", side="right",
-                    showgrid=False))
+                    showgrid=False, tickformat=".1f", ticksuffix="%"))
     charts.show(fig, key="disc_cost_trend", kind="line")
 
     # --- by store and channel ---------------------------------------------
     cL, cR = st.columns(2)
     with cL:
-        st.markdown("**By store**")
+        st.markdown("##### By store")
         bs = (day.groupby("store_key")
                  .agg(discount=("discount", "sum"),
                       loyalty=("loyalty_redeem", "sum"),
@@ -337,7 +342,7 @@ def _render_cost(q, where, keep, H, accent, pal, table_exists):
                 f'about {_money(gap)}.</p>', unsafe_allow_html=True)
 
     with cR:
-        st.markdown("**By channel**")
+        st.markdown("##### By channel")
         bc = (day.groupby("channel")
                  .agg(discount=("discount", "sum"),
                       loyalty=("loyalty_redeem", "sum"),
@@ -361,7 +366,8 @@ def _render_cost(q, where, keep, H, accent, pal, table_exists):
 
     # --- by brand, allocated ----------------------------------------------
     if table_exists and table_exists("dash_discount_brand"):
-        st.markdown("**By brand**")
+        st.divider()
+        st.markdown("##### By brand")
         st.markdown(
             '<div class="alert a-warn"><b>Allocated, not measured.</b> The '
             'till records a discount against the <i>basket</i>, not the line. '
@@ -370,7 +376,7 @@ def _render_cost(q, where, keep, H, accent, pal, table_exists):
             'smeared across every brand in it. Good for ranking which brands '
             'sit in discounted baskets; not a per-brand cost figure. The '
             'store and channel numbers above have no such caveat. This table '
-            'is also whole-period — it carries no dates.</div>',
+            'is also whole-period \u2014 it carries no dates.</div>',
             unsafe_allow_html=True)
         br = q(f"""
             SELECT brand, category,
@@ -424,7 +430,7 @@ def _render_cost(q, where, keep, H, accent, pal, table_exists):
 
 # ------------------------------------------------------- who got the discount
 
-def _render_groups(q, where, H, accent, pal, table_exists):
+def _render_groups(q, where, H, S, accent, pal, table_exists):
     """Discount attributed to named customer groups.
 
     The only place a discount has a NAME. Everything else in the published
@@ -436,7 +442,7 @@ def _render_groups(q, where, H, accent, pal, table_exists):
     as the conservative floor, not as the headline.
     """
     if table_exists and not table_exists("dash_discount_group"):
-        return
+        return False
 
     g = q(f"""
         SELECT group_name, group_kind,
@@ -453,35 +459,35 @@ def _render_groups(q, where, H, accent, pal, table_exists):
         GROUP BY 1,2
     """)
     if g.empty:
-        return
+        return False
 
-    st.divider()
-    H("Who got the discount")
+    S("Who got the discount")
     st.markdown(
         '<p class="note">Discount attributed to named customer groups, from '
         'the Customer Discount Group Audit. This is the only source that '
-        'names a discount — the POS export records an amount and no reason. '
+        'names a discount \u2014 the POS export records an amount and no reason. '
         'Figures are <b>ever-member</b>: any discounted basket by someone who '
         'was ever in the group.</p>', unsafe_allow_html=True)
 
     tiers = g[g.group_kind == "Loyalty tier"]
     real = g[g.group_kind != "Loyalty tier"]
 
-    m = st.columns(4)
-    m[0].metric("Groups with spend", f"{len(real):,}")
-    m[1].metric("Members", f"{int(real.members.sum()):,}")
-    m[2].metric("Non-loyalty discount", _money(real.other_discount.sum()),
-                help="Total discount minus the loyalty-offer portion, for "
-                     "members of non-tier groups.")
-    m[3].metric("Conservative floor", _money(real.w_other.sum()),
-                help="Same figure counting only baskets between the member's "
-                     "add and remove dates. Lower because most memberships "
-                     "predate or outlast the audit window.")
+    ui.kpi_row([
+        ui.kpi("Non-loyalty discount", _money(real.other_discount.sum()),
+               help="Total discount minus the loyalty-offer portion, for "
+                    "members of non-tier groups."),
+        ui.kpi("Conservative floor", _money(real.w_other.sum()),
+               help="Same figure counting only baskets between the member's "
+                    "add and remove dates. Lower because most memberships "
+                    "predate or outlast the audit window."),
+        ui.kpi("Groups with spend", f"{len(real):,}"),
+        ui.kpi("Members", f"{int(real.members.sum()):,}"),
+    ])
 
     if not tiers.empty:
         st.markdown(
             f'<p class="note">Loyalty tiers ({", ".join(tiers.group_name)}) '
-            f'are excluded from the figures above — they account for '
+            f'are excluded from the figures above \u2014 they account for '
             f'{_money(tiers.other_discount.sum())} and are a tier benefit '
             f'rather than a group discount. Tier behaviour lives on the '
             f'Loyalty tab.</p>', unsafe_allow_html=True)
@@ -498,6 +504,7 @@ def _render_groups(q, where, H, accent, pal, table_exists):
     kind["depth"] = (kind.other
                      / (kind.net + kind.other).replace(0, np.nan) * 100)
 
+    st.markdown("##### By kind of group")
     cL, cR = st.columns([3, 2])
     with cL:
         st.dataframe(pd.DataFrame({
@@ -517,12 +524,15 @@ def _render_groups(q, where, H, accent, pal, table_exists):
     with cR:
         fig = px.pie(kind, values="other", names="group_kind", hole=.55,
                      color_discrete_sequence=pal)
-        fig.update_layout(showlegend=False)
+        # Slices are named in the legend: colour alone would not say which is which.
+        fig.update_layout(showlegend=True,
+                          legend=dict(orientation="h", y=-0.08, x=0.5,
+                                      xanchor="center"))
         fig.update_traces(textposition="inside", textinfo="percent")
         charts.show(fig, key="disc_grp_kind", kind="pie")
 
     # --- per group --------------------------------------------------------
-    st.markdown("**Every group**")
+    st.markdown("##### Every group")
     pick = st.multiselect("Kind", options=list(kind.group_kind),
                           default=list(kind.group_kind), key="disc_grp_kind_pick")
     sub = real[real.group_kind.isin(pick)] if pick else real.iloc[0:0]
@@ -542,7 +552,8 @@ def _render_groups(q, where, H, accent, pal, table_exists):
             "$/member": sub.per_member.round(0),
             "Depth %": sub.depth.round(1),
             "Net": sub.net.round(0),
-        }), use_container_width=True, hide_index=True, height=440,
+        }), use_container_width=True, hide_index=True,
+            height=min(440, 38 * len(sub) + 42),
             column_config={
                 "Members": st.column_config.NumberColumn(format="%d"),
                 "Baskets": st.column_config.NumberColumn(format="%d"),
@@ -561,7 +572,7 @@ def _render_groups(q, where, H, accent, pal, table_exists):
             st.markdown(
                 '<div class="alert a-warn"><b>Concentrated use.</b> These '
                 'groups have three or fewer members but 20+ discounted '
-                'baskets — a rate intended for a business\'s staff being used '
+                'baskets \u2014 a rate intended for a business\'s staff being used '
                 'as one person\'s standing discount. Worth confirming the '
                 'membership is still current.</div>', unsafe_allow_html=True)
             st.dataframe(pd.DataFrame({
@@ -591,11 +602,12 @@ def _render_groups(q, where, H, accent, pal, table_exists):
             "- **Refresh** by re-exporting the audit and re-running "
             "`ingest_discount_groups.py` then `publish.py`.")
 
-    _render_group_lift(q, H, table_exists)
+    _render_group_lift(q, H, S, table_exists)
+    return True
 
 
 
-def _render_group_lift(q, H, table_exists=None):
+def _render_group_lift(q, H, S, table_exists=None):
     """Spend per member either side of enrolment.
 
     Replaces basket size as the way to judge a discount group. Basket size
@@ -617,7 +629,7 @@ def _render_group_lift(q, H, table_exists=None):
     minm = int(meta.iloc[0].min_members) if not meta.empty else 30
 
     st.divider()
-    H(f"Did membership change spending? ({win} days either side)")
+    S(f"Did membership change spending? ({win} days either side)")
     st.markdown(
         f'<p class="note"><b>Why not basket size.</b> Groups with generous '
         f'offers carry a discount on most of their baskets, and a basket '
@@ -626,7 +638,7 @@ def _render_group_lift(q, H, table_exists=None):
         f'section compares each member against <i>themselves</i>: total '
         f'spend in the {win} days before they joined against the {win} days '
         f'after. Members who had not been customers for at least {win} days '
-        f'before joining are excluded — their "before" window would be '
+        f'before joining are excluded \u2014 their "before" window would be '
         f'partly pre-customer and would invent a lift.</p>',
         unsafe_allow_html=True)
 
@@ -657,17 +669,29 @@ def _render_group_lift(q, H, table_exists=None):
         "Visits after": d.visits_post.round(1),
         "Extra discount": d.extra_disc.round(0),
         "Median margin change": d.median_margin_change.round(0),
-    }), hide_index=True, use_container_width=True)
+    }), hide_index=True, use_container_width=True, column_config={
+        "Group": st.column_config.TextColumn(pinned=True),
+        "Members": st.column_config.NumberColumn(format="%d"),
+        f"Spend, prior {win}d": st.column_config.NumberColumn(format="$%d"),
+        f"Spend, next {win}d": st.column_config.NumberColumn(format="$%d"),
+        "Median change": st.column_config.NumberColumn(format="$%d"),
+        "% who spent more": st.column_config.NumberColumn(format="%d%%"),
+        "Visits before": st.column_config.NumberColumn(format="%.1f"),
+        "Visits after": st.column_config.NumberColumn(format="%.1f"),
+        "Extra discount": st.column_config.NumberColumn(format="$%d"),
+        "Median margin change": st.column_config.NumberColumn(format="$%d"),
+    })
 
-    st.caption(
+    with st.expander("How to read this table"):
+        st.markdown(
         f"Per member, averaged. **Median change** is the typical member's "
-        f"change in net spend, with a bootstrap interval beside it — a check "
+        f"change in net spend, with a bootstrap interval beside it \u2014 a check "
         f"mark means the interval excludes zero. Use the median rather than "
         f"the difference of the two averages: a handful of large members "
         f"move an average a long way.  \n"
         f"**Extra discount** is what the group cost per member over the same "
         f"window. Read it against **median margin change**, not against the "
-        f"spend change — spend is already net of discount, so comparing the "
+        f"spend change \u2014 spend is already net of discount, so comparing the "
         f"two would count the discount twice.  \n"
         f"Groups with fewer than {minm} measurable members are not shown. "
         f"Members who predate the audit window are excluded throughout.  \n"
@@ -694,7 +718,14 @@ def _render_group_lift(q, H, table_exists=None):
                 "Median change": skip.median_change.round(0),
                 "Visits before": skip.visits_pre.round(1),
                 "Visits after": skip.visits_post.round(1),
-            }), hide_index=True, use_container_width=True)
+            }), hide_index=True, use_container_width=True, column_config={
+                "Members": st.column_config.NumberColumn(format="%d"),
+                f"Spend, prior {win}d": st.column_config.NumberColumn(format="$%d"),
+                f"Spend, next {win}d": st.column_config.NumberColumn(format="$%d"),
+                "Median change": st.column_config.NumberColumn(format="$%d"),
+                "Visits before": st.column_config.NumberColumn(format="%.1f"),
+                "Visits after": st.column_config.NumberColumn(format="%.1f"),
+            })
 
 
 # ------------------------------------------------- local-only: policing view
@@ -809,56 +840,57 @@ def _load_multi(audit_path: str, mtime: float):
     return per, mem
 
 
-def _render_policing(H):
+def _render_policing(H, S):
     """Accounts holding more than one discount entitlement, by name."""
     audit = _find_audit()
     if not audit or not os.path.exists(LOCAL_DB):
-        return
+        return False
 
     try:
         per, mem = _load_multi(audit, os.path.getmtime(audit))
     except Exception as exc:                                   # noqa: BLE001
         st.warning(f"Could not read the discount group audit: {exc}")
-        return
+        return True
     if per.empty:
-        return
+        return False
 
     multi = per[per.n_groups > 1].sort_values(
         ["granted", "other_disc"], ascending=[False, False])
     gg = multi[multi.granted > 1]
 
     st.divider()
-    H("Accounts with more than one entitlement")
+    S("Accounts with more than one entitlement")
     st.markdown(
-        '<div class="alert a-warn"><b>Local only — names shown.</b> This '
+        '<div class="alert a-warn"><b>Local only \u2014 names shown.</b> This '
         'section reads the audit export and the ETL database from disk, '
         'neither of which is deployed. It does not appear in the published '
         'dashboard, and no identifier here reaches the published file. '
         'Treat what follows as an internal document.</div>',
         unsafe_allow_html=True)
 
-    m = st.columns(4)
-    m[0].metric("Multi-entitlement accounts", f"{len(multi):,}")
-    m[1].metric("Two or more granted", f"{len(gg):,}",
-                help="Excludes a paid Frequent Flyer membership held "
-                     "alongside a single granted rate.")
-    m[2].metric("Discount taken", _money(multi.other_disc.sum()),
-                help="Non-loyalty portion, whole history.")
-    m[3].metric("Of which, granted+granted", _money(gg.other_disc.sum()))
+    ui.kpi_row([
+        ui.kpi("Multi-entitlement accounts", f"{len(multi):,}"),
+        ui.kpi("Two or more granted", f"{len(gg):,}",
+               help="Excludes a paid Frequent Flyer membership held "
+                    "alongside a single granted rate."),
+        ui.kpi("Discount taken", _money(multi.other_disc.sum()),
+               help="Non-loyalty portion, whole history."),
+        ui.kpi("Of which, granted+granted", _money(gg.other_disc.sum())),
+    ])
 
     st.markdown(
         '<p class="note">Frequent Flyer is a <b>purchased</b> $100 '
         'membership, not an earned tier, so holding it alongside one granted '
         'rate is a policy question rather than an error. Two <i>granted</i> '
         'rates on one account is the thing to chase. This shows who holds '
-        'multiple entitlements — not that both were applied to the same '
+        'multiple entitlements \u2014 not that both were applied to the same '
         'basket.</p>', unsafe_allow_html=True)
 
     only_gg = st.checkbox("Show only two-or-more granted", value=True,
                           key="disc_pol_gg")
     view = gg if only_gg else multi
     if view.empty:
-        st.info("Nothing to show for that filter.")
+        ui.empty("Nothing to show for that filter.")
     else:
         st.dataframe(pd.DataFrame({
             "Customer": view.nm,
@@ -895,7 +927,7 @@ def _render_policing(H):
                         .reset_index()
                         .sort_values("accounts", ascending=False)
                         .head(15))
-            st.markdown("**Who granted the overlapping entitlements**")
+            st.markdown("##### Who granted the overlapping entitlements")
             st.dataframe(pd.DataFrame({
                 "Granted by": tally.g,
                 "Accounts": tally.accounts,
@@ -927,48 +959,35 @@ def _render_policing(H):
             "- Re-export the audit to refresh; this reads the newest file "
             "matching *Discount Group Audit* in the project or cerebral "
             "folder.")
+    return True
 
 
 # ------------------------------------------------------------------ render
 
-def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
-                       accent="#2F6F4F", series=None):
-    """Render the Discounting tab.
-
-    q             -- the app's cached query helper
-    keys          -- selected store_key list from the sidebar
-    keep          -- set of (iso_year, iso_week) tuples from the weeks slider
-    stores        -- the STORES dict, for the all-selected test
-    heading       -- the app's heading() helper (optional)
-    table_exists  -- the app's table_exists() helper (optional)
-    accent        -- ACCENT from the app's palette (optional)
-    series        -- SERIES list from the app's palette (optional)
-    """
-    H = heading or (lambda t, term=None: st.markdown(f"##### {t}"))
-    pal = series or [accent]
-    where = _store_clause(keys, stores)
-
-    # --- what discounting costs -------------------------------------------
-    # dash_discount_day is the only table on this tab with a real date grain,
-    # so these sections honour the weeks slider. Everything below the divider
-    # marked "whole loaded period" does not, and says so.
-    _render_cost(q, where, keep, H, accent, pal, table_exists)
-    _render_groups(q, where, H, accent, pal, table_exists)
-    _render_policing(H)
-
-    if table_exists and not table_exists("dash_offer_performance"):
-        return
-
-    # --- 1. discount type mix ---------------------------------------------
-    st.divider()
+def _whole_period_note():
     st.markdown(
-        '<div class="howto"><b>Everything below covers the whole loaded '
+        '<div class="howto"><b>Everything on this tab covers the whole loaded '
         'period</b>, not the weeks slider. These tables carry no per-day '
         'grain, so a window filter would change the heading without changing '
         'the numbers. The store filter is still respected. For '
-        'window-scoped discount figures, use the section above.</div>',
+        'window-scoped discount figures, use the first tab, What it '
+        'costs.</div>',
         unsafe_allow_html=True)
-    H("The mix — what kind of discounting is this?")
+
+
+def _render_menu(q, keys, stores, where, H, S, accent, pal, table_exists):
+    """Loyalty-menu redemptions: the mix, the offers, and who redeems them.
+
+    Returns False when there is no offer data, so the cohort tab can say so
+    instead of drawing half a page.
+    """
+    if table_exists and not table_exists("dash_offer_performance"):
+        ui.empty("Offer tables are not in the published file yet.")
+        return False
+
+    # --- 1. discount type mix ---------------------------------------------
+    _whole_period_note()
+    S("The mix \u2014 what kind of discounting is this?")
 
     off = q(f"""
         SELECT offer_name, brand, category,
@@ -982,8 +1001,8 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
     """)
 
     if off.empty:
-        st.info("No offer data for the selected stores.")
-        return
+        ui.empty("No offer data for the selected stores.")
+        return False
 
     off["Discount type"] = off.offer_name.map(_classify)
 
@@ -996,19 +1015,20 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
     mix["avg_unit"] = mix.spend / mix.units.replace(0, np.nan)
     mix = _order_types(mix)
 
-    m = st.columns(4)
-    m[0].metric("Redeemed units", f"{int(mix.units.sum()):,}")
-    m[1].metric("Redemption value", _money(mix.spend.sum()),
-                help="Face value of the points customers spent, at one "
-                     "dollar per point. What the reward was worth to them, "
-                     "not what it cost us.")
-    m[2].metric("Distinct offers", f"{int(mix.offers.sum()):,}")
-    m[3].metric("Discount types", f"{len(mix):,}")
+    ui.kpi_row([
+        ui.kpi("Redemption value", _money(mix.spend.sum()),
+               help="Face value of the points customers spent, at one "
+                    "dollar per point. What the reward was worth to them, "
+                    "not what it cost us."),
+        ui.kpi("Redeemed units", f"{int(mix.units.sum()):,}"),
+        ui.kpi("Distinct offers", f"{int(mix.offers.sum()):,}"),
+        ui.kpi("Discount types", f"{len(mix):,}"),
+    ])
 
     st.markdown(
         '<p class="note"><b>Redemption value</b> is the face value of the '
         'points customers spent on the loyalty menu, at one dollar per '
-        'point. It is not revenue, and it is not our cost — these are points '
+        'point. It is not revenue, and it is not our cost \u2014 these are points '
         'people earned by shopping, and the SKUs they redeem against are '
         'rebated by the brands supplying them. Rebate terms are not in this '
         'data, so what the programme actually costs cannot be read off this '
@@ -1041,11 +1061,11 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
 
     with st.expander("What each discount type means"):
         for t in mix["Discount type"]:
-            st.markdown(f"**{t}** — {TYPE_NOTE.get(t, 'Unclassified.')}")
+            st.markdown(f"**{t}** \u2014 {TYPE_NOTE.get(t, 'Unclassified.')}")
 
     # --- 2. offers and SKUs -----------------------------------------------
     st.divider()
-    H("Offers and SKUs")
+    S("Offers and SKUs")
     st.markdown(
         '<p class="note">Offer-level detail: the specific campaign and the '
         'product the customer actually received. Nearly all of this is the '
@@ -1059,7 +1079,7 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
     sub = off[off["Discount type"].isin(pick)] if pick else off.iloc[0:0]
 
     if sub.empty:
-        st.info("No offers match that selection.")
+        ui.empty("No offers match that selection.")
     else:
         det = (sub.groupby(["offer_name", "Discount type"])
                   .agg(units=("units", "sum"),
@@ -1099,9 +1119,9 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
                     height=max(300, 34 * len(top)))
 
         # SKU drill-down for one offer, so a campaign can be opened up.
-        one = st.selectbox("Open an offer", options=["—"] + list(det.offer_name),
+        one = st.selectbox("Open an offer", options=["\u2014"] + list(det.offer_name),
                            key="disc_offer_one")
-        if one and one != "—":
+        if one and one != "\u2014":
             rows = (off[off.offer_name == one]
                     .sort_values("spend", ascending=False))
             st.dataframe(pd.DataFrame({
@@ -1115,13 +1135,67 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
                 "Net sales": st.column_config.NumberColumn(format="$%d"),
             })
 
+    # --- 5. loyalty offer x tier ------------------------------------------
+    if table_exists and table_exists("dash_loyalty_offer"):
+        st.divider()
+        S("Which tier redeems what")
+        st.markdown(
+            '<p class="note">Loyalty offers split by customer tier. This is '
+            'the only table on this tab with a week grain, but it is shown '
+            'whole-period for consistency with the sections above.</p>',
+            unsafe_allow_html=True)
+
+        lo = q(f"""
+            SELECT offer_name, tier,
+                   SUM(customers)    AS customers,
+                   SUM(redemptions)  AS units,
+                   SUM(redeem_value) AS spend
+            FROM dash_loyalty_offer
+            WHERE {_loyalty_store_clause(keys, stores)}
+            GROUP BY 1,2
+        """)
+        if lo.empty:
+            ui.empty("No loyalty offer data for the selected stores.")
+        else:
+            lo["Discount type"] = lo.offer_name.map(_classify)
+            piv = (lo.pivot_table(index="Discount type", columns="tier",
+                                  values="spend", aggfunc="sum", fill_value=0)
+                     .reset_index())
+            piv = _order_types(piv)
+            cfg = {c: st.column_config.NumberColumn(format="$%d")
+                   for c in piv.columns if c != "Discount type"}
+            st.dataframe(piv, use_container_width=True, hide_index=True,
+                         column_config=cfg)
+
+            bytier = (lo.groupby("tier")
+                        .agg(customers=("customers", "sum"),
+                             units=("units", "sum"),
+                             spend=("spend", "sum"))
+                        .reset_index()
+                        .sort_values("spend", ascending=False))
+            fig = px.bar(bytier, x="tier", y="spend",
+                         color_discrete_sequence=[accent],
+                         labels={"spend": "Net sales $", "tier": ""})
+            fig.update_yaxes(tickformat=charts.fmt_money())
+            charts.show(fig, key="disc_tier", kind="bar")
+
+    return True
+
+
+def _render_cohorts(q, where, H, S, accent, table_exists):
+    """Did the customers a discount brought in come back? By brand, category."""
+    _whole_period_note()
+    if not (table_exists and (table_exists("dash_promo_brand")
+                              or table_exists("dash_promo_category"))):
+        ui.empty("Redeemer cohort tables are not in the published file yet.")
+        return
+
     # --- 3. brand redeemer cohorts ----------------------------------------
     if table_exists and table_exists("dash_promo_brand"):
-        st.divider()
-        H("Did the discount buy a lasting customer? — by brand")
+        S("Did the discount buy a lasting customer? \u2014 by brand")
         st.markdown(
             '<div class="howto"><b>Different question, different table.</b> '
-            'The sections above measure discount <i>volume</i>. This one '
+            'The other tabs measure discount <i>volume</i>. This one '
             'measures <i>consequence</i>: of the customers who redeemed an '
             "offer on this brand, how many came back, and how many had "
             'lapsed by 30, 60 and 90 days. A high churn figure next to high '
@@ -1143,18 +1217,19 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
             ORDER BY spend DESC
         """)
         if pb.empty:
-            st.info("No brand cohort data for the selected stores.")
+            ui.empty("No brand cohort data for the selected stores.")
         else:
             pb["repeat_rate"] = pb.repeat_buyers / pb.customers.replace(0, np.nan) * 100
             pb["churn_90"] = pb.churned_90 / pb.customers.replace(0, np.nan) * 100
             pb["margin_rate"] = pb.margin / pb.spend.replace(0, np.nan) * 100
 
-            k = st.columns(4)
-            k[0].metric("Redeemers", f"{int(pb.customers.sum()):,}")
-            k[1].metric("Repeat buyers", f"{int(pb.repeat_buyers.sum()):,}")
-            k[2].metric("Spend", _money(pb.spend.sum()))
-            k[3].metric("Lapsed by 90d",
-                        _pct(pb.churned_90.sum() / max(pb.customers.sum(), 1) * 100))
+            ui.kpi_row([
+                ui.kpi("Redeemers", f"{int(pb.customers.sum()):,}"),
+                ui.kpi("Repeat buyers", f"{int(pb.repeat_buyers.sum()):,}"),
+                ui.kpi("Spend", _money(pb.spend.sum())),
+                ui.kpi("Lapsed by 90d",
+                       _pct(pb.churned_90.sum() / max(pb.customers.sum(), 1) * 100)),
+            ])
 
             st.dataframe(pd.DataFrame({
                 "Brand": pb.brand,
@@ -1186,19 +1261,20 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
                     hover_name="brand", color_discrete_sequence=[accent],
                     labels={"repeat_rate": "Repeat rate %",
                             "churn_90": "Lapsed by 90 days %"})
-                fig.update_xaxes(showgrid=True)
+                fig.update_xaxes(showgrid=True, ticksuffix="%")
+                fig.update_yaxes(ticksuffix="%")
                 charts.show(fig, key="disc_brand_scatter", kind="scatter")
                 st.markdown(
                     '<p class="note">Bubble size is spend. Bottom-right is '
                     'where you want a brand: customers came back and few '
                     'lapsed. Top-left bought a transaction. Brands with '
-                    'fewer than 25 redeemers are omitted — the rates are too '
+                    'fewer than 25 redeemers are omitted \u2014 the rates are too '
                     'noisy to plot.</p>', unsafe_allow_html=True)
 
     # --- 4. category redeemer cohorts -------------------------------------
     if table_exists and table_exists("dash_promo_category"):
         st.divider()
-        H("Did the discount buy a lasting customer? — by category")
+        S("Did the discount buy a lasting customer? \u2014 by category")
 
         pc = q(f"""
             SELECT category,
@@ -1214,7 +1290,7 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
             ORDER BY spend DESC
         """)
         if pc.empty:
-            st.info("No category cohort data for the selected stores.")
+            ui.empty("No category cohort data for the selected stores.")
         else:
             pc["repeat_rate"] = pc.repeat_buyers / pc.customers.replace(0, np.nan) * 100
             pc["churn_90"] = pc.churned_90 / pc.customers.replace(0, np.nan) * 100
@@ -1242,47 +1318,48 @@ def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
             charts.show(fig, key="disc_cat", kind="hbar",
                         height=max(260, 34 * len(pc)))
 
-    # --- 5. loyalty offer x tier ------------------------------------------
-    if table_exists and table_exists("dash_loyalty_offer"):
-        st.divider()
-        H("Which tier redeems what")
-        st.markdown(
-            '<p class="note">Loyalty offers split by customer tier. This is '
-            'the only table on this tab with a week grain, but it is shown '
-            'whole-period for consistency with the sections above.</p>',
-            unsafe_allow_html=True)
 
-        lo = q(f"""
-            SELECT offer_name, tier,
-                   SUM(customers)    AS customers,
-                   SUM(redemptions)  AS units,
-                   SUM(redeem_value) AS spend
-            FROM dash_loyalty_offer
-            WHERE {_loyalty_store_clause(keys, stores)}
-            GROUP BY 1,2
-        """)
-        if lo.empty:
-            st.info("No loyalty offer data for the selected stores.")
+def render_discounting(q, keys, keep, stores, heading=None, table_exists=None,
+                       accent=None, series=None):
+    """Render the Discounting tab.
+
+    q             -- the app's cached query helper
+    keys          -- selected store_key list from the sidebar
+    keep          -- set of (iso_year, iso_week) tuples from the weeks slider
+    stores        -- the STORES dict, for the all-selected test
+    heading       -- the app's heading() helper (optional)
+    table_exists  -- the app's table_exists() helper (optional)
+    accent        -- ACCENT from the app's palette (optional)
+    series        -- SERIES list from the app's palette (optional)
+    """
+    H = heading or (lambda t, term=None: st.markdown(f"##### {t}"))
+    S = lambda t: st.markdown(f"#### {t}")      # section heading (H = table / chart title)
+    accent = accent or charts.color("accent")
+    pal = series or [accent]
+    where = _store_clause(keys, stores)
+
+    ui.section("Discounting", kicker="Customers",
+               blurb="What comes off at the till, who gets it, what the "
+                     "loyalty menu gives away, and whether a discount buys a "
+                     "customer who comes back.")
+
+    # Four questions, one tab each. Only the first has a real date grain
+    # (dash_discount_day), so only it honours the weeks slider; the other
+    # three cover the whole loaded period and say so.
+    t_cost, t_who, t_menu, t_last = st.tabs(
+        ["What it costs", "Who gets it", "Loyalty menu", "Did it last?"])
+    with t_cost:
+        _render_cost(q, where, keep, H, S, accent, pal, table_exists)
+    with t_who:
+        shown = _render_groups(q, where, H, S, accent, pal, table_exists)
+        shown = _render_policing(H, S) or shown
+        if not shown:
+            ui.empty("No discount group data for the selected stores.")
+    with t_menu:
+        has_offers = _render_menu(q, keys, stores, where, H, S, accent, pal,
+                                  table_exists)
+    with t_last:
+        if has_offers:
+            _render_cohorts(q, where, H, S, accent, table_exists)
         else:
-            lo["Discount type"] = lo.offer_name.map(_classify)
-            piv = (lo.pivot_table(index="Discount type", columns="tier",
-                                  values="spend", aggfunc="sum", fill_value=0)
-                     .reset_index())
-            piv = _order_types(piv)
-            cfg = {c: st.column_config.NumberColumn(format="$%d")
-                   for c in piv.columns if c != "Discount type"}
-            st.dataframe(piv, use_container_width=True, hide_index=True,
-                         column_config=cfg)
-
-            bytier = (lo.groupby("tier")
-                        .agg(customers=("customers", "sum"),
-                             units=("units", "sum"),
-                             spend=("spend", "sum"))
-                        .reset_index()
-                        .sort_values("spend", ascending=False))
-            fig = px.bar(bytier, x="tier", y="spend",
-                         color_discrete_sequence=[accent],
-                         labels={"spend": "Net sales $", "tier": ""})
-            fig.update_yaxes(tickformat=charts.fmt_money())
-            charts.show(fig, key="disc_tier", kind="bar")
-
+            ui.empty("No offer data for the selected stores.")

@@ -21,7 +21,8 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from heat import heat_table
+import ui
+from heat import heat_table, blank_config
 from glossary import tip
 
 BUCKET_LABEL = {"new": "New to TTA", "active": "Active",
@@ -60,6 +61,7 @@ def _colcfg(columns):
 def _table(df, shading, fmt, reverse=()):
     cfg = _colcfg(df.columns)
     styled = heat_table(df, shading=shading, fmt=fmt, reverse=reverse)
+    cfg = blank_config(styled, cfg)
     try:
         return st.dataframe(styled, width="stretch", hide_index=True,
                             column_config=cfg)
@@ -75,13 +77,14 @@ def _rate(n, d):
 
 def render_event_tracker(q, H, table_exists=None, howto=None):
     if table_exists and not table_exists("dash_event_tracker"):
-        st.info("Event tracker has not been published yet. Map rosters in "
-                "`event_audience_map.csv`, then run `publish.py`.")
+        ui.empty("Event tracker has not been published yet. Map rosters in "
+                 "`event_audience_map.csv`, then run `publish.py`.",
+                 title="No event tracker yet")
         return
 
     df = q("SELECT * FROM dash_event_tracker")
     if df.empty:
-        st.info("No mapped events with a roster yet.")
+        ui.empty("No mapped events with a roster yet.")
         return
     meta = q("SELECT * FROM dash_event_tracker_meta")
     lapse = int(meta.iloc[0].lapse_days) if not meta.empty else 90
@@ -92,7 +95,7 @@ def render_event_tracker(q, H, table_exists=None, howto=None):
     H("Event performance & cost - by signup roster", "signups")
     if howto:
         howto("event_tracker")
-    st.caption(
+    phase_one = (
         f"**Phase one: keyed on signups, attendance left out.** Signups are "
         f"the Alpine IQ roster for the event. There is no reliable check-in "
         f"capture, so no figure below is per attendee and there is no "
@@ -109,12 +112,25 @@ def render_event_tracker(q, H, table_exists=None, howto=None):
     n_cost = df[df.cost_recorded].airtable_record_id.nunique()
     n_mat = df[df.mature_d90].airtable_record_id.nunique()
     unm = int(df.signups_unmatchable.sum()); tot = int(df.signups.sum())
+    # the same five counts the caption below spells out, as cards
+    ui.kpi_row([
+        ui.kpi("Events with a mapped roster", f"{n_ev:,}"),
+        ui.kpi("With recorded cost", f"{n_cost:,}"),
+        ui.kpi("Old enough for a 90-day read", f"{n_mat:,}"),
+        ui.kpi("Signups in total", f"{tot:,}"),
+        ui.kpi("Matchable signups", f"{tot - unm:,}",
+               note=f"{unm:,} ({unm / max(tot, 1):.0%}) are email-only",
+               help="Email-only signups can never be matched to a purchase; "
+                    "every rate below is computed on the matchable signups."),
+    ])
     st.caption(f"{n_ev} events with a mapped roster - {n_cost} with recorded "
                f"cost, {n_mat} old enough for a 90-day read. "
                f"{tot:,} signups in total, of which {unm:,} "
                f"({unm / max(tot, 1):.0%}) are email-only and can never be "
                f"matched to a purchase; every rate below is computed on the "
                f"remaining {tot - unm:,} **matchable** signups.")
+    with st.expander("How to read this section"):
+        st.markdown(phase_one)
 
     # ---- all mature events, by bucket --------------------------------------
     mat = df[df.mature_d90]
@@ -129,7 +145,7 @@ def render_event_tracker(q, H, table_exists=None, howto=None):
                      buyers_d90=("buyers_d90", "sum"),
                      revenue_d90=("revenue_d90", "sum"))
                 .reset_index())
-        st.markdown(f"**All events 90+ days old, by bucket** "
+        st.markdown(f"###### All events 90+ days old, by bucket "
                     f"({mat.airtable_record_id.nunique()} events)")
         _table(pd.DataFrame({
             "Bucket": g.bucket.map(BUCKET_LABEL),
@@ -156,7 +172,7 @@ def render_event_tracker(q, H, table_exists=None, howto=None):
             "is shown for completeness, not credited to the event.")
 
     # ---- per event -----------------------------------------------------------
-    st.markdown("**By event**")
+    st.markdown("###### By event")
     piv = (df.pivot_table(index=["airtable_record_id", "event_name",
                                  "event_date", "event_type", "cost_recorded",
                                  "net_tta_cost", "mature_d30", "mature_d90"],
@@ -234,7 +250,8 @@ def render_event_tracker(q, H, table_exists=None, howto=None):
              "$ / matchable signup": "${:,.0f}",
              "Revenue +90d (all signups)": "${:,.0f}"},
         reverse=("$ / target customer (matchable signups, 90d)",))
-    st.caption(
+    with st.expander("How to read this table"):
+      st.markdown(
         "**Judged on** - which bucket the event is for. Acquisition events "
         "are judged on New to TTA: net cost over new signups who bought "
         "within 90 days is the figure to compare them on - and a ceiling, "
@@ -283,7 +300,8 @@ def render_event_tracker(q, H, table_exists=None, howto=None):
              "Bought by +90d": "{:,.0f}", "Revenue day-of": "${:,.0f}",
              "Revenue by +30d": "${:,.0f}", "Revenue by +90d": "${:,.0f}",
              "% of matchable (+90d)": "{:.1%}"})
-    st.caption(
+    with st.expander("How to read this breakdown"):
+      st.markdown(
         "**Resolvable to POS** - signups Alpine IQ has linked to a TTA POS "
         "record. Alpine links on phone and email; a signup uploaded with an "
         "email that the store profile does not carry never links, and their "

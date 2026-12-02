@@ -24,6 +24,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 import charts
+import ui
 
 from heat import show_heat
 from events_cost_tab import render_events_cost
@@ -35,13 +36,24 @@ SCOPE_SINGLE = "On-site (single store)"
 SCOPE_CHAIN = "On-site (chain-wide)"
 SCOPE_OFF = "Off-site"
 
-STORE_COLORS = {"DTBK": "#F73400", "5th Avenue": "#0e7c66",
-                "Soho": "#d9a514", "Union Square": "#7b4fd8",
-                "Chain": "#5C3E34"}
+# One colour per store, from the chart palette (not used by a chart today;
+# kept so a per-store chart added later starts on the palette).
+STORE_COLORS = {"DTBK": charts.color("series-2"), "5th Avenue": charts.color("series-3"),
+                "Soho": charts.color("series-1"), "Union Square": charts.color("series-7"),
+                "Chain": charts.color("muted")}
 
 
 def _pct(x):
     return "-" if pd.isna(x) else f"{x * 100:+.1f}%"
+
+
+def _day(v) -> str:
+    """'2 Mar 2026' from a date or timestamp; the raw text if it is neither."""
+    try:
+        t = pd.Timestamp(v)
+        return f"{t.day} {t:%b %Y}"
+    except Exception:
+        return str(v)
 
 
 def _wide(fn, obj, **kw):
@@ -69,14 +81,14 @@ def _ci_text(r):
     if not r.reliable:
         s += "  n small"
     elif ez:
-        s += "  ✓"
+        s += "  \u2713 clears zero"
     return s
 
 
 def _summary_table(df, title, note=None):
     if df.empty:
         return
-    st.caption(title)
+    st.markdown(f"###### {title}")
     d = df.sort_values("n", ascending=False)
     show_heat(st, pd.DataFrame({
         "Group": d.group_value,
@@ -113,18 +125,18 @@ def _clears_zero_panel(summ, metric):
         return (f"**{r.group_value}** ({r.kind}, {int(r.n)} events): "
                 f"{_pct(r['median'])}{rng}{small}")
 
-    st.markdown(f"**What clears zero on {METRIC_LABEL[metric].lower()}** "
-                f"- single-store events, effect after subtracting the other "
-                f"stores")
+    st.markdown(f"##### What clears zero on {METRIC_LABEL[metric].lower()}")
+    st.caption("Single-store events, effect after subtracting the other "
+               "stores.")
     c1, c2 = st.columns(2)
     with c1:
-        st.markdown("Detectable effect")
+        st.markdown("**\u2713 Detectable effect**")
         if yes.empty:
             st.caption("None.")
         for _, r in yes.iterrows():
             st.markdown("- " + _line(r))
     with c2:
-        st.markdown("No detectable effect")
+        st.markdown("**\u2013 No detectable effect**")
         if no.empty:
             st.caption("None.")
         for _, r in no.iterrows():
@@ -144,22 +156,27 @@ def render_events(q, keys, stores, heading=None, table_exists=None,
     H = heading or (lambda t, term=None: st.markdown(f"##### {t}"))
 
     if table_exists and not table_exists("dash_events_summary"):
-        st.info("Event tables have not been published yet. Run "
-                "`events_ingest.py`, then `publish.py`.")
+        ui.section("Events", kicker="Marketing")
+        ui.empty("Event tables have not been published yet. Run "
+                 "`events_ingest.py`, then `publish.py`.",
+                 title="No event data yet")
         return
+
+    meta = q("SELECT * FROM dash_events_meta")
+    blurb = None
+    if not meta.empty:
+        m = meta.iloc[0]
+        blurb = (
+            f"{int(m.events):,} events inside {_day(m.cov_start)} to "
+            f"{_day(m.cov_end)}. "
+            f"{int(m.single_store):,} ran at a single store and carry a "
+            f"control group; {int(m.offsite):,} were off-site. Baselines use "
+            f"the same weekday within \u00b1{int(m.control_window_days)} days, "
+            f"minimum {int(m.min_controls)} control days.")
+    ui.section("Events", kicker="Marketing", blurb=blurb)
 
     if howto:
         howto("events")
-
-    meta = q("SELECT * FROM dash_events_meta")
-    if not meta.empty:
-        m = meta.iloc[0]
-        st.caption(
-            f"{int(m.events):,} events inside {m.cov_start} to {m.cov_end}. "
-            f"{int(m.single_store):,} ran at a single store and carry a "
-            f"control group; {int(m.offsite):,} were off-site. Baselines use "
-            f"the same weekday within ±{int(m.control_window_days)} days, "
-            f"minimum {int(m.min_controls)} control days.")
 
     metric = st.radio("Measure", list(METRIC_LABEL),
                       format_func=lambda k: METRIC_LABEL[k],
@@ -185,7 +202,8 @@ def render_events(q, keys, stores, heading=None, table_exists=None,
                          "somewhat higher.",
     }.get(metric, ""))
     if summ.empty:
-        st.info("Nothing measurable for this metric.")
+        ui.empty("Nothing measurable for this metric.",
+                 title="Nothing to measure")
         return
     detail["event_date"] = pd.to_datetime(detail["event_date"])
 
@@ -195,26 +213,32 @@ def render_events(q, keys, stores, heading=None, table_exists=None,
     # ---- headline ------------------------------------------------------
     hi = summ[(summ.scope == SCOPE_SINGLE) & (summ.group_kind == "all")]
     off = summ[(summ.scope == SCOPE_OFF) & (summ.group_kind == "all")]
-    c1, c2 = st.columns(2)
+    # "median lift vs control stores" describes the number; it is not a
+    # change, so it is a note under the value rather than a delta.
+    cards = []
     if not hi.empty:
         r = hi.iloc[0]
-        c1.metric("On-site, single store", _pct(r["median"]),
-                  "median lift vs control stores",
-                  help="How much better the hosting store did than its own "
-                       "normal for that weekday, AFTER subtracting whatever "
-                       "the other three stores did that day. Subtracting the "
-                       "others removes weather, holidays and citywide events. "
-                       "A typical event moved sales by this much.")
-        c1.caption(f"{int(r.n)} events · {_ci_text(r)}")
+        cards.append(ui.kpi(
+            "On-site, single store", _pct(r["median"]),
+            note=f"median lift vs control stores \u00b7 {int(r.n)} events \u00b7 {_ci_text(r)}",
+            help="How much better the hosting store did than its own "
+                 "normal for that weekday, AFTER subtracting whatever "
+                 "the other three stores did that day. Subtracting the "
+                 "others removes weather, holidays and citywide events. "
+                 "A typical event moved sales by this much."))
     if not off.empty:
         r = off.iloc[0]
-        c2.metric("Off-site", _pct(r["median"]), "median chain-wide lift",
-                  help="Off-site events are not tied to one store, so there "
-                       "is nothing to compare against. This is just whether "
-                       "chain sales beat their weekday normal — which could "
-                       "equally be the weather or the season. Weaker "
-                       "evidence: treat it as a ceiling, not a measurement.")
-        c2.caption(f"{int(r.n)} events · {_ci_text(r)}")
+        cards.append(ui.kpi(
+            "Off-site", _pct(r["median"]),
+            note=f"median chain-wide lift \u00b7 {int(r.n)} events \u00b7 {_ci_text(r)}",
+            help="Off-site events are not tied to one store, so there "
+                 "is nothing to compare against. This is just whether "
+                 "chain sales beat their weekday normal \u2014 which could "
+                 "equally be the weather or the season. Weaker "
+                 "evidence: treat it as a ceiling, not a measurement."))
+    # a lone card would stretch across the page: keep it card-sized
+    with (st.columns(2)[0] if len(cards) == 1 else st.container()):
+        ui.kpi_row(cards)
 
 
     # ---- what clears zero ------------------------------------------------
@@ -343,6 +367,9 @@ from "a good day was chosen for the event."
     # ---- off-site ------------------------------------------------------
     H("Off-site events")
     s2 = summ[summ.scope == SCOPE_OFF]
+    if s2[s2.group_kind.isin(["offset", "type", "series"])].empty:
+        ui.empty("No off-site events could be measured on this metric.",
+                 title="Nothing off-site to show")
     oc = s2[s2.group_kind == "offset"].copy()
     if not oc.empty:
         oc["off"] = oc.group_value.astype(int)
@@ -406,7 +433,7 @@ from "a good day was chosen for the event."
     d0["effect"] = np.where(d0.has_control, d0.did, d0.own_lift)
     d0 = d0.dropna(subset=["effect"])
     if d0.empty:
-        st.info("No individual events to show for this selection.")
+        ui.empty("No individual events to show for this selection.")
         return
 
     if picked_names:
@@ -424,7 +451,7 @@ from "a good day was chosen for the event."
              "still includes weather, season and everything else that day.")
     d0 = d0[d0.scope.isin(scope_pick)] if scope_pick else d0
     if d0.empty:
-        st.info("Nothing in the selected scope.")
+        ui.empty("Nothing in the selected scope.")
         return
 
     d0 = d0.sort_values("effect", ascending=False)
@@ -460,8 +487,9 @@ from "a good day was chosen for the event."
 
     show_heat(st, pd.DataFrame(cols), shading=shading, fmt=fmt)
 
+    how = st.expander("How to read this table")
     if not any_controlled:
-        st.caption(
+        how.markdown(
             "**Lift vs normal** — how chain sales compared with the same "
             "weekday nearby. These events are not held at a single store, so "
             "there is no control group and nothing can be subtracted: the "
@@ -471,7 +499,7 @@ from "a good day was chosen for the event."
             "Three is the minimum and one odd day can swing it; eight or more "
             "is solid.")
     else:
-        st.caption(
+        how.markdown(
             "**Own lift** — how the hosting store did against its own normal "
             "for that weekday.  \n"
             "**Other stores** — how the non-hosting stores did against "
@@ -567,14 +595,15 @@ def render_event_return(q, keys, stores, H, table_exists=None, howto=None):
     events achieve by a wide margin.
     """
     if table_exists and not table_exists("dash_event_return"):
-        st.info(
+        ui.empty(
             "Attendee return analysis has not been published yet. Fill in "
-            "`event_audience_map.csv`, then run `publish.py`.")
+            "`event_audience_map.csv`, then run `publish.py`.",
+            title="No attendee return data yet")
         return
 
     df = q("SELECT * FROM dash_event_return")
     if df.empty:
-        st.info("No mapped events with measurable attendees yet.")
+        ui.empty("No mapped events with measurable attendees yet.")
         return
     meta = q("SELECT * FROM dash_event_return_meta")
     win = int(meta.iloc[0].window_days) if not meta.empty else 90
@@ -589,7 +618,7 @@ def render_event_return(q, keys, stores, H, table_exists=None, howto=None):
     if not all_stores:
         df = df[df.store_key.isin(list(keys)) | (df.store_key == 0)]
         if df.empty:
-            st.info("No mapped events at the selected stores.")
+            ui.empty("No mapped events at the selected stores.")
             return
 
     mature = df[df.mature]
@@ -616,21 +645,23 @@ def render_event_return(q, keys, stores, H, table_exists=None, howto=None):
         f'on its own.</p>',
         unsafe_allow_html=True)
 
-    f = st.columns(4)
-    f[0].metric("On the rosters", f"{roster_tot:,}",
-                help="Everyone captured across all mapped events.")
-    f[1].metric("Have a POS record", f"{matched_tot:,}",
-                f"{matched_tot / max(roster_tot, 1) * 100:.0f}% of roster",
-                help="Have ever transacted at TTA and can be resolved to a "
-                     "customer identity.")
-    f[2].metric("Bought after the event", f"{buyers_tot:,}",
-                f"{buyers_tot / max(roster_tot, 1) * 100:.0f}% of roster",
-                help="Made at least one purchase on or after the event "
-                     "date. This is the denominator of the return rate.")
-    f[3].metric(f"Returned within {win}d", f"{ret_tot:,}",
-                f"{ret_tot / max(buyers_tot, 1) * 100:.0f}% of buyers",
-                help="Bought again within the window, measured from their "
-                     "first purchase on or after the event.")
+    # The "% of roster" lines are shares, not changes: notes, not deltas.
+    ui.kpi_row([
+        ui.kpi("On the rosters", f"{roster_tot:,}",
+               help="Everyone captured across all mapped events."),
+        ui.kpi("Have a POS record", f"{matched_tot:,}",
+               note=f"{matched_tot / max(roster_tot, 1) * 100:.0f}% of roster",
+               help="Have ever transacted at TTA and can be resolved to a "
+                    "customer identity."),
+        ui.kpi("Bought after the event", f"{buyers_tot:,}",
+               note=f"{buyers_tot / max(roster_tot, 1) * 100:.0f}% of roster",
+               help="Made at least one purchase on or after the event "
+                    "date. This is the denominator of the return rate."),
+        ui.kpi(f"Returned within {win}d", f"{ret_tot:,}",
+               note=f"{ret_tot / max(buyers_tot, 1) * 100:.0f}% of buyers",
+               help="Bought again within the window, measured from their "
+                    "first purchase on or after the event."),
+    ])
 
     if not immature.empty:
         n_imm = immature.event_id.nunique()
@@ -640,7 +671,8 @@ def render_event_return(q, keys, stores, H, table_exists=None, howto=None):
             f"not been time for a return to happen yet.")
 
     if mature.empty:
-        st.info("No mapped event is old enough to measure yet.")
+        ui.empty("No mapped event is old enough to measure yet.",
+                 title="Too early to measure")
         return
 
     # --- new versus regular ----------------------------------------------
@@ -649,7 +681,7 @@ def render_event_return(q, keys, stores, H, table_exists=None, howto=None):
                  .reindex(["New", "Regular"]).fillna(0).reset_index())
     seg["rate"] = seg.returned / seg.buyers.replace(0, np.nan) * 100
 
-    st.markdown("**New attendees against regulars**")
+    st.markdown("###### New attendees against regulars")
     st.caption(
         "**New** — the attendee's first ever purchase was on or after the "
         "event, so they met TTA there. **Regular** — they were already a "
@@ -657,13 +689,11 @@ def render_event_return(q, keys, stores, H, table_exists=None, howto=None):
         f"first purchase on or after the event, so neither gets a head "
         f"start on the {win}-day window.")
 
-    sc = st.columns(2)
-    for i, row in seg.iterrows():
-        if pd.isna(row.rate):
-            continue
-        sc[i].metric(f"{row.segment} attendees",
-                     f"{row.rate:.0f}% returned",
-                     f"{int(row.returned):,} of {int(row.buyers):,}")
+    ui.kpi_row([
+        None if pd.isna(row.rate) else
+        ui.kpi(f"{row.segment} attendees", f"{row.rate:.0f}% returned",
+               note=f"{int(row.returned):,} of {int(row.buyers):,}")
+        for _, row in seg.iterrows()])
 
     if seg.rate.notna().all() and len(seg) == 2:
         gap = seg.loc[seg.segment == "New", "rate"].iloc[0] - \
@@ -704,7 +734,7 @@ def render_event_return(q, keys, stores, H, table_exists=None, howto=None):
             return "—"
         return f"{rate:.0f}%"
 
-    st.markdown("**By event**")
+    st.markdown("###### By event")
     _wide(st.dataframe, pd.DataFrame({
         "Event": piv.event_name,
         "Date": pd.to_datetime(piv.event_date).dt.strftime("%b %d, %Y"),

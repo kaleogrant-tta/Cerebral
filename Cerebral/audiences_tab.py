@@ -18,17 +18,11 @@ dash_audience_* tables.
 from __future__ import annotations
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
-# Cerebral palette
-CREAM = "#F5F0E6"
-BROWN = "#4A3728"
-BROWN_MID = "#7A5C43"
-TEAL = "#1F7A6F"
-CLAY = "#B5654A"
-MUTED = "#9A8C7A"
-
-MONO = "'IBM Plex Mono', ui-monospace, monospace"
+import charts
+import ui
 
 
 # --------------------------------------------------------------------------
@@ -43,68 +37,111 @@ def _load(q):
     return cohorts, campaigns, meta, returns
 
 
+def _day(v) -> str:
+    """'12 Mar 2026' from a date / timestamp / string; the raw value if it
+    will not parse."""
+    try:
+        t = pd.to_datetime(v)
+        return f"{t.day} {t:%b %Y}"
+    except Exception:
+        return str(v)
+
+
 # --------------------------------------------------------------------------
 # pieces
 # --------------------------------------------------------------------------
-def _stat(label: str, value: str, sub: str = "", accent: str = BROWN) -> str:
-    return f"""
-    <div style="padding:14px 18px;background:{CREAM};border-left:3px solid {accent};
-                border-radius:2px;height:100%;">
-      <div style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;
-                  color:{MUTED};margin-bottom:6px;">{label}</div>
-      <div style="font-family:{MONO};font-size:27px;font-weight:600;color:{accent};
-                  line-height:1.1;">{value}</div>
-      <div style="font-size:12px;color:{BROWN_MID};margin-top:4px;">{sub}</div>
-    </div>"""
+# The one loud moment on this tab: a dark "departures board" panel carrying
+# the finding in a sentence. Colours and type come from theme.css tokens.
+_HEADLINE_CSS = """<style>
+.aud-lead {
+  background: var(--night, #15110F); color: var(--on-night, #FBF6EA);
+  border-radius: 12px; padding: 1.3rem 1.6rem 1.35rem; margin: .1rem 0 .9rem;
+}
+.aud-lead .aud-k {
+  font: 500 .72rem/1.3 var(--font-mono, 'IBM Plex Mono', monospace);
+  letter-spacing: .08em; text-transform: uppercase;
+  color: var(--on-night-dim, #B9AC9C); margin: 0 0 .55rem;
+}
+.aud-lead .aud-s {
+  font-family: var(--font-display, 'Instrument Serif', Georgia, serif);
+  font-style: italic; font-weight: 400;
+  font-size: clamp(1.45rem, 2.5vw, 2.05rem); line-height: 1.2;
+  color: var(--on-night, #FBF6EA); margin: 0; max-width: 54rem;
+}
+.aud-lead .aud-n {
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  font-style: normal; font-weight: 600; font-size: .92em;
+  color: var(--dusk, #F6A6B4);
+}
+.aud-lead .aud-d {
+  font: 400 .9rem/1.55 var(--font-body, 'Inter', sans-serif);
+  color: var(--on-night-dim, #B9AC9C); margin: .7rem 0 0; max-width: 54rem;
+}
+</style>"""
 
 
 def _headline(meta) -> None:
     pct = meta["pct_never_transacted"]
+    # One line of HTML: indented markup would be read as a Markdown code block.
     st.markdown(
-        f"""
-        <div style="background:{BROWN};color:{CREAM};padding:22px 26px;border-radius:3px;
-                    margin-bottom:20px;">
-          <div style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;
-                      opacity:.7;margin-bottom:10px;">The headline</div>
-          <div style="font-size:23px;line-height:1.4;font-weight:500;">
-            <span style="font-family:{MONO};color:#E8C07A;">{pct:.0f}%</span>
-            of the people who sign up at our activations have never bought
-            anything at The Travel Agency.
-          </div>
-          <div style="font-size:14px;opacity:.75;margin-top:10px;line-height:1.5;">
-            That holds for in-store activations, not just off-site festivals. It is a
-            measurement, not a data gap: Alpine only issues a POS id once a POS record
-            exists for that person.
-          </div>
-        </div>""",
+        _HEADLINE_CSS
+        + '<div class="aud-lead"><p class="aud-k">The headline</p>'
+        + f'<p class="aud-s"><span class="aud-n">{pct:.0f}%</span> '
+        + 'of the people who sign up at our activations have never bought '
+        + 'anything at The Travel Agency.</p>'
+        + '<p class="aud-d">That holds for in-store activations, not just '
+        + 'off-site festivals. It is a measurement, not a data gap: Alpine '
+        + 'only issues a POS id once a POS record exists for that person.</p>'
+        + '</div>',
         unsafe_allow_html=True,
     )
 
 
 def _kpis(meta) -> None:
-    cols = st.columns(4)
-    items = [
-        ("Attendees measured", f"{int(meta['attendees']):,}",
-         f"{int(meta['events_mapped'])} events", BROWN),
-        ("Have ever transacted", f"{int(meta['attendees_with_pos_record']):,}",
-         f"{100 - meta['pct_never_transacted']:.0f}% of attendees", TEAL),
-        ("New customers acquired", f"{int(meta['new_customers']):,}",
-         "first purchase on or after the event", TEAL),
-        ("Revenue, 90 days", f"${meta['revenue_90d']:,.0f}",
-         "attendees only, post-event", BROWN),
-    ]
-    for col, (lab, val, sub, acc) in zip(cols, items):
-        with col:
-            st.markdown(_stat(lab, val, sub, acc), unsafe_allow_html=True)
+    ui.kpi_row([
+        ui.kpi("Attendees measured", f"{int(meta['attendees']):,}",
+               note=f"{int(meta['events_mapped'])} events"),
+        ui.kpi("Have ever transacted", f"{int(meta['attendees_with_pos_record']):,}",
+               note=f"{100 - meta['pct_never_transacted']:.0f}% of attendees"),
+        ui.kpi("New customers acquired", f"{int(meta['new_customers']):,}",
+               note="first purchase on or after the event"),
+        ui.kpi("Revenue, 90 days", f"${meta['revenue_90d']:,.0f}",
+               note="attendees only, post-event"),
+    ])
 
 
 def _event_table(cohorts: pd.DataFrame) -> None:
+    n_new = int(cohorts["new_customers"].sum())
+    n_ex = int(cohorts["existing_customers"].sum())
+    r_new = float(cohorts["new_revenue_90d"].sum())
+    r_ex = float(cohorts["existing_revenue_90d"].sum())
+    ret_new = int(cohorts["new_returned_90d"].sum())
+    ret_ex = int(cohorts["existing_returned_90d"].sum())
+
+    # The split first, then the event-by-event table that adds up to it.
+    ui.kpi_row([
+        ui.kpi("New customers", f"{n_new:,}",
+               note=f"{ret_new:,} returned within 90 days \u00b7 ${r_new:,.0f}"),
+        ui.kpi("Existing customers", f"{n_ex:,}",
+               note=f"{ret_ex:,} returned within 90 days \u00b7 ${r_ex:,.0f}"),
+    ])
+    if r_new + r_ex:
+        share = 100 * r_ex / (r_new + r_ex)
+        st.caption(
+            f"Existing customers account for {share:.0f}% of the 90-day revenue that "
+            "follows an activation. Acquisition and revenue are not the same story."
+        )
+
+    st.markdown("##### Event by event")
     df = cohorts.copy()
     df["Transacted"] = (df["pos_record_rate"] * 100).round(0).astype(int).astype(str) + "%"
     for c in ("new_revenue_90d", "existing_revenue_90d"):
         df[c] = df[c].map(lambda v: f"${v:,.0f}")
+    _d = pd.to_datetime(df["event_date"], errors="coerce")
+    if _d.notna().all():
+        df["event_date"] = _d
     show = df[[
-        "event_date", "event_name", "store", "roster", "Transacted",
+        "event_name", "event_date", "store", "roster", "Transacted",
         "new_customers", "new_returned_90d", "new_revenue_90d",
         "existing_customers", "existing_returned_90d", "existing_revenue_90d",
     ]].rename(columns={
@@ -117,54 +154,33 @@ def _event_table(cohorts: pd.DataFrame) -> None:
         "existing_returned_90d": "Existing returned 90d",
         "existing_revenue_90d": "Existing rev 90d",
     })
-    st.dataframe(show, use_container_width=True, hide_index=True)
-    st.caption(
-        "**New** = first-ever purchase on or after the event day. **Existing** = had "
-        "already bought from us before it. Attendees who have never transacted appear "
-        "in neither column, which is why New + Existing is well below Attendees. "
-        "The 90-day window opens at each attendee's own first visit on or after the "
-        "event, not at the event date -- so someone who reappears three weeks later "
-        "still gets a full 90 days to come back."
-    )
-
-    n_new = int(cohorts["new_customers"].sum())
-    n_ex = int(cohorts["existing_customers"].sum())
-    r_new = float(cohorts["new_revenue_90d"].sum())
-    r_ex = float(cohorts["existing_revenue_90d"].sum())
-    ret_new = int(cohorts["new_returned_90d"].sum())
-    ret_ex = int(cohorts["existing_returned_90d"].sum())
-
-    st.markdown(f"""
-    <div style="display:flex;gap:14px;margin-top:14px;">
-      <div style="flex:1;padding:14px 18px;background:{CREAM};border-left:3px solid {TEAL};">
-        <div style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;
-                    color:{MUTED};margin-bottom:6px;">New customers</div>
-        <div style="font-family:{MONO};font-size:25px;font-weight:600;color:{TEAL};">
-          {n_new:,}</div>
-        <div style="font-size:12px;color:{BROWN_MID};margin-top:4px;">
-          {ret_new:,} returned within 90 days &middot; ${r_new:,.0f}</div>
-      </div>
-      <div style="flex:1;padding:14px 18px;background:{CREAM};border-left:3px solid {BROWN};">
-        <div style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;
-                    color:{MUTED};margin-bottom:6px;">Existing customers</div>
-        <div style="font-family:{MONO};font-size:25px;font-weight:600;color:{BROWN};">
-          {n_ex:,}</div>
-        <div style="font-size:12px;color:{BROWN_MID};margin-top:4px;">
-          {ret_ex:,} returned within 90 days &middot; ${r_ex:,.0f}</div>
-      </div>
-    </div>""", unsafe_allow_html=True)
-
-    if r_new + r_ex:
-        share = 100 * r_ex / (r_new + r_ex)
-        st.caption(
-            f"Existing customers account for {share:.0f}% of the 90-day revenue that "
-            "follows an activation. Acquisition and revenue are not the same story."
+    st.dataframe(
+        show, use_container_width=True, hide_index=True,
+        column_config={
+            "Event": st.column_config.TextColumn(pinned=True),
+            "Date": st.column_config.DateColumn(format="D MMM YYYY"),
+            "Attendees": st.column_config.NumberColumn(format="localized"),
+            "Transacted": st.column_config.TextColumn(
+                help="Share of attendees with any purchase on record."),
+            "New": st.column_config.NumberColumn(format="localized"),
+            "New returned 90d": st.column_config.NumberColumn(format="localized"),
+            "Existing": st.column_config.NumberColumn(format="localized"),
+            "Existing returned 90d": st.column_config.NumberColumn(format="localized"),
+        })
+    with st.expander("What New, Existing and the 90-day window mean"):
+        st.markdown(
+            "**New** = first-ever purchase on or after the event day. **Existing** = had "
+            "already bought from us before it. Attendees who have never transacted appear "
+            "in neither column, which is why New + Existing is well below Attendees. "
+            "The 90-day window opens at each attendee's own first visit on or after the "
+            "event, not at the event date -- so someone who reappears three weeks later "
+            "still gets a full 90 days to come back."
         )
 
 
 def _returns_chart(returns: pd.DataFrame, cohorts: pd.DataFrame) -> None:
     if returns.empty:
-        st.caption("No return data published.")
+        ui.empty("No return data published.")
         return
     names = (
         cohorts.sort_values("roster", ascending=False)["event_name"].head(8).tolist()
@@ -180,7 +196,16 @@ def _returns_chart(returns: pd.DataFrame, cohorts: pd.DataFrame) -> None:
     wide = sub.pivot_table(
         index="day_offset", columns="event_name", values="cum_returners", aggfunc="max"
     )
-    st.line_chart(wide, height=300)
+    long = (wide.reset_index()
+            .melt(id_vars="day_offset", var_name="event_name",
+                  value_name="cum_returners")
+            .dropna(subset=["cum_returners"]))
+    fig = px.line(long, x="day_offset", y="cum_returners", color="event_name",
+                  labels={"day_offset": "Days since the event",
+                          "cum_returners": "Attendees who transacted",
+                          "event_name": ""})
+    charts.show(fig, key="aud_returns", kind="line",
+                height=charts.HEIGHTS["line"])
     st.caption(
         "Cumulative distinct attendees who transacted, by days since the event. "
         "A curve that flattens early means the event produced a spike, not a habit."
@@ -204,12 +229,22 @@ def _campaigns(campaigns: pd.DataFrame) -> None:
             .rename(columns={"campaign": "Campaign", "events": "Events",
                              "attendees": "Attendees", "new_customers": "New"}),
             use_container_width=True, hide_index=True,
+            column_config={
+                "Campaign": st.column_config.TextColumn(pinned=True),
+                "Attendees": st.column_config.NumberColumn(format="localized"),
+                "New": st.column_config.NumberColumn(
+                    "New customers", format="localized"),
+                "Cost": st.column_config.TextColumn("Cost to TTA"),
+                "Rev 90d": st.column_config.TextColumn("Revenue, 90 days"),
+                "Revenue per $": st.column_config.TextColumn(
+                    "Revenue per $1 spent"),
+            },
         )
     else:
-        st.info(
-            "No campaign costs entered yet. Fill `cost_year_to_use` on the Campaigns "
-            "tab of audience_event_mapping.xlsx, save in Excel, and re-publish."
-        )
+        ui.empty(
+            "Fill `cost_year_to_use` on the Campaigns tab of "
+            "audience_event_mapping.xlsx, save in Excel, and re-publish.",
+            title="No campaign costs entered yet")
 
     if len(uncosted):
         st.caption(
@@ -261,38 +296,29 @@ def render_audiences(q, keys=None, stores=None, heading=None,
     on. Narrowing a 13-person dinner roster to a 13-week window would leave
     nothing to show.
     """
-    if heading:
-        heading("Audiences &times; Events",
-                "What activations do for customer acquisition")
-    else:
-        st.markdown(
-            f"<h2 style='color:{BROWN};margin-bottom:2px;'>Audiences &times; Events</h2>"
-            f"<div style='color:{MUTED};font-size:13px;margin-bottom:18px;'>"
-            f"What activations do for customer acquisition</div>",
-            unsafe_allow_html=True,
-        )
+    ui.section("Audiences \u00d7 Events", kicker="Customers",
+               blurb="What activations do for customer acquisition")
 
     if table_exists and not table_exists("dash_audience_cohorts"):
-        st.info("The published data file predates this tab. It will populate "
-                "after the next refresh rebuilds it.")
+        ui.empty("The published data file predates this tab. It will populate "
+                 "after the next refresh rebuilds it.")
         return
 
     cohorts, campaigns, meta, returns = _load(q)
     if cohorts.empty or meta is None:
-        st.info("The published data file predates this tab. It will populate "
-                "after the next refresh rebuilds it.")
+        ui.empty("The published data file predates this tab. It will populate "
+                 "after the next refresh rebuilds it.")
         return
 
     _headline(meta)
     _kpis(meta)
 
     st.caption(
-        f"{meta['date_min']} to {meta['date_max']} \u00b7 "
+        f"{_day(meta['date_min'])} to {_day(meta['date_max'])} \u00b7 "
         f"{int(meta['events_mapped'])} of {int(meta['audiences_total'])} audiences mapped \u00b7 "
         f"{int(meta['campaigns_costed'])} campaigns costed"
     )
 
-    st.divider()
     tab1, tab2, tab3 = st.tabs(["By event", "Return behaviour", "Cost per customer"])
     with tab1:
         _event_table(cohorts)

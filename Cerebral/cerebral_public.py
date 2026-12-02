@@ -149,169 +149,128 @@ st.set_page_config(page_title="Cerebral", layout="wide",
 # ===========================================================================
 # Theme
 #
-# The stylesheet below is written to theme.css on first run. Edit that file
-# and reload — it takes precedence from then on, and this copy is only the
-# fallback. The :root block is the single source of truth for colour: the
-# variables are parsed out and handed to Plotly, so changing --accent
-# restyles the page chrome and the charts together.
+# The look lives in theme.css ("Departures"), next to this file. Its first
+# :root block is the single source of truth for colour: the variables are
+# parsed out and handed to Plotly, so changing --accent there restyles the
+# page chrome and the charts together.
+#
+# DEFAULT_CSS is only a safety net for a deploy where theme.css is missing or
+# unreadable: the same colour tokens plus a few essentials, so the app still
+# comes up in the right palette (cream paper, blue data, dark sidebar) rather
+# than in Streamlit's defaults. It is deliberately NOT a copy of the full
+# stylesheet, and it is never written over an existing theme.css. If you
+# change a token value in theme.css, change it here too.
 # ===========================================================================
 
-DEFAULT_CSS = r"""/* ==========================================================================
-   Cerebral — stylesheet
-   ==========================================================================
-
-   Everything visual lives here. Edit freely and reload the page.
-
-   The :root block below is the single source of truth for colour: theme.py
-   parses these variables and hands them to Plotly, so changing --accent here
-   restyles both the page chrome and the charts.
-
-   What this file CANNOT reach: page background, sidebar background, the base
-   font, and Streamlit's own widget colours. Those come from Streamlit's
-   theming system — see .streamlit/config.toml.
-   ========================================================================== */
-
-:root {
-  /* Chart and accent colours. Read by theme.py for Plotly. */
-  --accent:        #2F6F4F;   /* primary — bars, lines, positive states     */
-  --accent-soft:   #7FA98F;   /* secondary series                           */
-  --warn:          #B4632B;   /* third series, cautionary states            */
-  --bad:           #9E3B32;   /* breaches, negative alerts                  */
-  --ink:           #101418;   /* headings, emphasised text                  */
-  --body:          #3C4650;   /* explanatory paragraphs                     */
-  --muted:         #7A8590;   /* captions, secondary lines, labels          */
-  --rule:          #9AA4AE;   /* hairlines, dotted underlines               */
-
-  /* Multi-series chart palette. Ordered by how well they separate — the
-     first four carry most charts, so they are the most distinct.          */
-  --series-1:      #2F6F4F;   /* green   */
-  --series-2:      #B4632B;   /* rust    */
-  --series-3:      #3B6E8F;   /* blue    */
-  --series-4:      #8A5A9E;   /* violet  */
-  --series-5:      #A8913C;   /* ochre   */
-  --series-6:      #6E7F8D;   /* slate   */
-  --series-7:      #9E3B32;   /* red     */
-  --series-8:      #4C8C7A;   /* teal    */
-  --series-9:      #7A6A55;   /* taupe   */
-
-  /* Category colours, fixed by name. Plotly otherwise assigns colour by
-     order of appearance, so changing the store filter reorders categories
-     and silently reassigns every colour — the same category appears green
-     in one view and rust in the next. Bound by name, they never move.     */
-  --cat-flower:      #2F6F4F;
-  --cat-pre-roll:    #B4632B;
-  --cat-vape:        #3B6E8F;
-  --cat-edible:      #8A5A9E;
-  --cat-concentrate: #A8913C;
-  --cat-accessory:   #6E7F8D;
-  --cat-cbd:         #4C8C7A;
-  --cat-tincture:    #9E3B32;
-  --cat-topical:     #7A6A55;
-
-  /* Surfaces */
-  --tint:          rgba(47, 111, 79, .06);   /* how-to callout background   */
-  --tint-band:     rgba(47, 111, 79, .10);   /* control-limit band fill     */
-  --alert-bg:      rgba(128, 128, 128, .06);
-
-  /* Layout */
-  --max-width:     1500px;
-  --pad-top:       2.2rem;
+DEFAULT_CSS = r""":root {
+  --accent: #2B50AA;
+  --accent-soft: #8FA6DB;
+  --warn: #C4860C;
+  --bad: #8E1F2B;
+  --good: #1F7A4D;
+  --ink: #1D1512;
+  --body: #3D312B;
+  --muted: #74655A;
+  --rule: #D9CDB8;
+  --brand: #FA3200;
+  --brand-deep: #EE3923;
+  --paper: #FBF6EA;
+  --card: #FFFDF7;
+  --night: #15110F;
+  --sky: #A9B8F2;
+  --dusk: #F6A6B4;
+  --series-1: #2B50AA;
+  --series-2: #C4860C;
+  --series-3: #128A6E;
+  --series-4: #4E90D6;
+  --series-5: #B4478C;
+  --series-6: #7A8B2E;
+  --series-7: #7B55C7;
+  --series-8: #D8728C;
+  --series-9: #9C5A1E;
+  --cat-flower: #128A6E;
+  --cat-pre-roll: #C4860C;
+  --cat-vape: #2B50AA;
+  --cat-edible: #B4478C;
+  --cat-concentrate: #4E90D6;
+  --cat-accessory: #9C5A1E;
+  --cat-cbd: #7B55C7;
+  --cat-tincture: #D8728C;
+  --cat-topical: #7A8B2E;
+  --tint: #FFFDF7;
+  --tint-band: rgba(43, 80, 170, .10);
+  --alert-bg: rgba(29, 21, 18, .04);
+  --font-display: 'Orpheus Pro', 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-data: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --max-width: 1440px;
+  --pad-top: 2.5rem;
+  --ground: #FBF6EA;
+  --surface: #FFFDF7;
+  --surface-2: #F3ECDB;
+  --hairline: rgba(29, 21, 18, .16);
+  --hairline-soft: rgba(29, 21, 18, .08);
+  --night-2: #241C19;
+  --night-line: rgba(251, 246, 234, .14);
+  --on-night: #FBF6EA;
+  --on-night-dim: #B9AC9C;
+  --signal: #FA3200;
+  --signal-ink: #B8300F;
+  --signal-glow: rgba(250, 50, 0, .22);
+  --signal-wash: rgba(250, 50, 0, .07);
+  --lift-1: 0 1px 0 rgba(61, 40, 20, .05), 0 1px 3px rgba(61, 40, 20, .06);
+  --lift-2: 0 2px 4px rgba(61, 40, 20, .07), 0 6px 14px rgba(61, 40, 20, .07);
+  --lift-3: 0 4px 8px rgba(61, 40, 20, .08), 0 14px 30px rgba(61, 40, 20, .11);
+  --lift-4: 0 8px 16px rgba(61, 40, 20, .12), 0 26px 52px rgba(61, 40, 20, .16);
+  --ease: cubic-bezier(.22, .61, .36, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-enter: 420ms;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --radius-lg: 16px;
+  --fs-h1: 3.2rem;
+  --fs-h2: 2.5rem;
+  --fs-h3: 2.1rem;
+  --fs-h4: 1.8rem;
+  --fs-h5: 1.42rem;
+  --fs-body: .94rem;
+  --fs-small: .84rem;
+  --fs-micro: .72rem;
+  --space-1: .35rem;
+  --space-2: .65rem;
+  --space-3: 1rem;
+  --space-4: 1.6rem;
+  --space-5: 2.4rem;
+  --rail-width: 17.5rem;
+  --nav-tray: transparent;
 }
 
-/* --- page ---------------------------------------------------------------- */
-
-.block-container {
-  padding-top: var(--pad-top);
-  max-width: var(--max-width);
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] { background-color: var(--paper); }
+[data-testid="stMainBlockContainer"] { padding-top: 2.5rem; max-width: 1440px; }
+[data-testid="stSidebar"] { background-color: var(--night); }
+[data-testid="stMarkdownContainer"] :is(h1, h2, h3, h4, h5) {
+  font-family: var(--font-display); font-style: italic; font-weight: 400; color: var(--ink);
 }
-
-h1, h2, h3 {
-  letter-spacing: -0.02em;
+[data-testid="stPlotlyChart"], [data-testid="stMetric"] {
+  background: var(--card); border: 1px solid var(--rule); border-radius: 10px;
 }
-
-/* --- metrics ------------------------------------------------------------- */
-
-[data-testid="stMetricValue"] {
-  font-size: 1.55rem;
+[data-testid="stMetric"] { padding: .7rem .9rem; }
+[data-testid="stMetricValue"] { font-family: var(--font-mono); color: var(--ink); }
+.howto, .alert {
+  margin: .2rem 0 .9rem; padding: .7rem .9rem;
+  border: 1px dashed var(--rule); border-radius: 10px;
+  background: var(--card); color: var(--body); font-size: .9rem; line-height: 1.55;
 }
-
-[data-testid="stMetricLabel"] {
-  font-size: .74rem;
-  text-transform: uppercase;
-  letter-spacing: .07em;
-  color: var(--muted);
-}
-
-/* --- tabs ---------------------------------------------------------------- */
-
-.stTabs [data-baseweb="tab"] {
-  padding: 0 1.1rem;
-  font-weight: 500;
-}
-
-/* --- alerts -------------------------------------------------------------- */
-
-.alert {
-  border-left: 3px solid;
-  padding: .55rem .9rem;
-  margin: .35rem 0;
-  background: var(--alert-bg);
-  font-size: .9rem;
-}
-
-.a-bad  { border-color: var(--bad); }
-.a-warn { border-color: var(--warn); }
-.a-ok   { border-color: var(--accent); }
-
-/* --- explanatory text ---------------------------------------------------- */
-
-.note {
-  color: var(--muted);
-  font-size: .82rem;
-  line-height: 1.45;
-}
-
-/* "How to read this" callouts */
-.howto {
-  background: var(--tint);
-  border-left: 3px solid var(--accent);
-  padding: .7rem 1rem;
-  margin: .4rem 0 1rem 0;
-  font-size: .87rem;
-  line-height: 1.5;
-  color: var(--body);
-}
-
-.howto b { color: var(--ink); }
-
-/* --- glossary hover markers ---------------------------------------------- */
-
-.gloss {
-  border-bottom: 1px dotted var(--rule);
-  cursor: help;
-}
-
-.gloss-mark {
-  font-size: .62em;
-  vertical-align: super;
-  color: var(--muted);
-  margin-left: 1px;
-  font-weight: 600;
-}
-
-/* --- glossary entries ---------------------------------------------------- */
-
-.gloss-entry {
-  margin: .1rem 0 .9rem 0;
-}
-
+.alert.a-bad { border-left: 3px solid var(--bad); }
+.alert.a-warn { border-left: 3px solid var(--warn); }
+.alert.a-ok { border-left: 3px solid var(--good); }
+.note { color: var(--muted); font-size: .84rem; line-height: 1.5; }
+.gloss-entry { margin: .1rem 0 .9rem 0; }
 .gloss-entry b { color: var(--ink); }
-
-.gloss-body {
-  color: var(--body);
-  font-size: .9rem;
-  line-height: 1.55;
-}
+.gloss-body { color: var(--body); font-size: .9rem; line-height: 1.55; }
 """
 
 CSS_FILE = Path(__file__).parent / "theme.css"
@@ -332,11 +291,6 @@ def _parse_root(css: str) -> dict:
 
 def load_theme() -> dict:
     """Inject the stylesheet and return the colour palette."""
-    if not CSS_FILE.exists():
-        try:
-            CSS_FILE.write_text(DEFAULT_CSS, encoding="utf-8")
-        except Exception:
-            pass                                  # read-only deploy: use inline
     try:
         css = CSS_FILE.read_text(encoding="utf-8")
     except Exception:
@@ -353,12 +307,18 @@ PALETTE = load_theme()
 import charts  # noqa: E402
 charts.apply_charts_template(PALETTE)
 
-ACCENT      = PALETTE.get("accent", "#2F6F4F")
-ACCENT_SOFT = PALETTE.get("accent-soft", "#7FA98F")
-WARN        = PALETTE.get("warn", "#B4632B")
-MUTED       = PALETTE.get("muted", "#7A8590")
-BAD         = PALETTE.get("bad", "#9E3B32")
-BAND        = PALETTE.get("tint-band", "rgba(47,111,79,.10)")
+# Display components (masthead, boarding-pass KPI cards, departures board,
+# section headers, empty states). Their CSS ships from ui.py, not theme.css.
+import ui  # noqa: E402
+ui.inject_css(force=True)   # always once per run, even on a same-thread rerun
+import heat  # noqa: E402
+
+ACCENT      = PALETTE.get("accent", "#2B50AA")
+ACCENT_SOFT = PALETTE.get("accent-soft", "#8FA6DB")
+WARN        = PALETTE.get("warn", "#C4860C")
+MUTED       = PALETTE.get("muted", "#74655A")
+BAD         = PALETTE.get("bad", "#8E1F2B")
+BAND        = PALETTE.get("tint-band", "rgba(43, 80, 170, .10)")
 SERIES      = [PALETTE[f"series-{i}"] for i in range(1, 10)
                if f"series-{i}" in PALETTE] or [ACCENT]
 
@@ -650,7 +610,7 @@ if not gate():
     st.stop()
 
 if load_db() is None:
-    st.title("Cerebral")
+    ui.masthead()
     st.error("No published data available.")
     if LOAD_DB_WHYS:
         st.markdown("**What went wrong**")
@@ -667,15 +627,13 @@ and pulled from Google Drive using the app's secrets.
 
 meta = q("SELECT * FROM dash_meta").iloc[0]
 
+# The masthead and the departures board sit at the top of the page but are
+# filled in at the END of the script (see "Hero" below), once the store pick,
+# the window and the helpers they summarise all exist.
+_HERO = st.container()
+
 # ---- sidebar rail: brand block, then the two global filters ------------
-st.sidebar.markdown(
-    '<div style="line-height:1.15;margin:0 0 .35rem 0">'
-    '<span style="font-size:1.45rem;font-weight:700;letter-spacing:-.02em">'
-    'Cerebral</span><br>'
-    '<span style="font-size:.78rem;opacity:.65;letter-spacing:.04em;'
-    'text-transform:uppercase">The Travel Agency</span></div>',
-    unsafe_allow_html=True)
-st.sidebar.caption("Category analytics")
+ui.sidebar_brand()
 picked = st.sidebar.multiselect("Stores", list(STORES.values()),
                                 default=list(STORES.values()), key="stores",
                                 help="Applies to every section.")
@@ -698,6 +656,8 @@ bw = q(f"""
 """)
 
 if cw.empty or bw.empty:
+    with _HERO:
+        ui.masthead(stores=list(STORES.values()), selected=[STORES[k] for k in keys])
     st.error("No data for the selected stores.")
     st.stop()
 
@@ -831,18 +791,16 @@ def win_halves(frame: pd.DataFrame, value: str, by: list[str] | None = None):
 # The old fragments stay: plenty of queries are deliberately whole-file.
 wfw, afw = scoped(), scoped(where=False)
 if not WIN_FULL:
-    st.sidebar.caption(
-        f"window {WIN_START:%b %d, %Y} → {WIN_END:%b %d, %Y}  ·  "
-        f"{n_wk} of {len(weeks)} weeks")
+    ui.sidebar_note(
+        f"{WIN_START:%b} {WIN_START.day} to {WIN_END:%b} {WIN_END.day}, {WIN_END.year}"
+        f" \u00b7 {n_wk} of {len(weeks)} weeks")
 
 st.sidebar.divider()
-# "Data as of": what the published file covers and when it was built.
-st.sidebar.markdown(
-    f"**Data as of {str(meta.last_txn)[:10]}**")
-st.sidebar.caption(
-    f"{int(meta.n_baskets):,} baskets  ·  "
-    f"{str(meta.first_txn)[:10]} → {str(meta.last_txn)[:10]}\n\n"
-    f"Built {str(meta.built_at)[:16]}")
+# "Data through": what the published file covers and when it was built.
+ui.sidebar_stamp(
+    "Data through", ui.fmt_day(meta.last_txn, year=True) or str(meta.last_txn)[:10],
+    [f"{int(meta.n_baskets):,} baskets since {ui.fmt_day(meta.first_txn, year=True) or str(meta.first_txn)[:10]}",
+     f"Built {str(meta.built_at)[:16]}"])
 
 
 def _refresh_data():
@@ -852,15 +810,30 @@ def _refresh_data():
     and closing it mid-session would drop a half-filled form's DuckDB lock."""
     st.cache_data.clear()
     _load_db_cached.clear()
+    st.session_state.pop("_cb_board_memo", None)
 
 
 st.sidebar.button("Refresh data", icon=":material/refresh:", key="refresh_data",
                   on_click=_refresh_data, use_container_width=True,
                   help="Clear cached results and reload the published data.")
 
-st.title("Cerebral")
 label = "All stores" if len(keys) == len(STORES) else ", ".join(STORES[k] for k in keys)
-st.caption(f"Category analytics · The Travel Agency · {label}")
+
+
+def _week_totals() -> pd.DataFrame:
+    """One row per week of the window: net, baskets, trading days and the
+    per-day versions. Shared by the Charts headline row and the board."""
+    wk = (dfv.groupby(["iso_year", "iso_week", "wk_date"])
+             .agg(net=("net", "sum"), baskets=("baskets", "first"),
+                  days=("days_open", "max"))
+             .reset_index().sort_values("wk_date"))
+    # days_open can read 8 on a complete week (Monday-after-midnight delivery
+    # orders), so a divisor never exceeds 7.
+    wk["days"] = wk["days"].clip(upper=7)
+    wk["atv"] = wk.net / wk.baskets
+    wk["net_pd"] = wk.net / wk.days
+    wk["bkt_pd"] = wk.baskets / wk.days
+    return wk
 
 
 # ---------------------------------------------------------------- charts
@@ -878,16 +851,7 @@ def section_charts():
                          ACCENT, BAD, MUTED, cat_color, tip)
         return
 
-    wk = (dfv.groupby(["iso_year", "iso_week", "wk_date"])
-             .agg(net=("net", "sum"), baskets=("baskets", "first"),
-                  days=("days_open", "max"))
-             .reset_index().sort_values("wk_date"))
-    # days_open can read 8 on a complete week (Monday-after-midnight delivery
-    # orders), so a divisor never exceeds 7.
-    wk["days"] = wk["days"].clip(upper=7)
-    wk["atv"] = wk.net / wk.baskets
-    wk["net_pd"] = wk.net / wk.days
-    wk["bkt_pd"] = wk.baskets / wk.days
+    wk = _week_totals()
     cur = wk.iloc[-1]
     prev = wk.iloc[-2] if len(wk) > 1 else None
 
@@ -902,32 +866,40 @@ def section_charts():
             f'comparable. Charts show actual totals.</div>',
             unsafe_allow_html=True)
 
-    c = st.columns(4)
+    _vs = "on the week before"
     if is_partial:
         d_net = (cur.net_pd / prev.net_pd - 1) * 100 if prev is not None else None
         d_bkt = (cur.bkt_pd / prev.bkt_pd - 1) * 100 if prev is not None else None
-        c[0].metric("Net sales per day", f"${cur.net_pd:,.0f}",
-                    f"{d_net:+.1f}%" if d_net is not None else None,
-                    help="Net sales divided by trading days, so a part-finished "
-                         "week compares fairly with a complete one. "
-                         + tip("net sales"))
-        c[1].metric("Baskets per day", f"{cur.bkt_pd:,.0f}",
-                    f"{d_bkt:+.1f}%" if d_bkt is not None else None,
-                    help="Transactions per trading day. " + tip("basket"))
+        _kpis = [
+            ui.kpi("Net sales per day", f"${cur.net_pd:,.0f}",
+                   f"{d_net:+.1f}%" if d_net is not None else None, delta_note=_vs,
+                   help="Net sales divided by trading days, so a part-finished "
+                        "week compares fairly with a complete one. "
+                        + tip("net sales")),
+            ui.kpi("Baskets per day", f"{cur.bkt_pd:,.0f}",
+                   f"{d_bkt:+.1f}%" if d_bkt is not None else None, delta_note=_vs,
+                   help="Transactions per trading day. " + tip("basket")),
+        ]
     else:
-        c[0].metric("Net sales, latest week", f"${cur.net:,.0f}",
-                    f"{(cur.net/prev.net-1)*100:+.1f}%" if prev is not None else None,
-                    help=tip("net sales"))
-        c[1].metric("Baskets", f"{int(cur.baskets):,}",
-                    f"{(cur.baskets/prev.baskets-1)*100:+.1f}%" if prev is not None else None,
-                    help=tip("basket"))
-    c[2].metric("Average basket", f"${cur.atv:,.2f}",
-                f"{(cur.atv/prev.atv-1)*100:+.1f}%" if prev is not None else None,
-                help="Unaffected by a partial week — it is already a per-basket "
-                     "figure. " + tip("average basket"))
-    c[3].metric("Weeks shown", f"{len(wk)}",
-                help="How many weeks of history the charts below cover. "
-                     "Change it with the slider in the sidebar.")
+        _kpis = [
+            ui.kpi("Net sales, latest week", f"${cur.net:,.0f}",
+                   f"{(cur.net/prev.net-1)*100:+.1f}%" if prev is not None else None,
+                   delta_note=_vs, help=tip("net sales")),
+            ui.kpi("Baskets", f"{int(cur.baskets):,}",
+                   f"{(cur.baskets/prev.baskets-1)*100:+.1f}%" if prev is not None else None,
+                   delta_note=_vs, help=tip("basket")),
+        ]
+    _kpis += [
+        ui.kpi("Average basket", f"${cur.atv:,.2f}",
+               f"{(cur.atv/prev.atv-1)*100:+.1f}%" if prev is not None else None,
+               delta_note=_vs,
+               help="Unaffected by a partial week \u2014 it is already a per-basket "
+                    "figure. " + tip("average basket")),
+        ui.kpi("Weeks shown", f"{len(wk)}",
+               help="How many weeks of history the charts below cover. "
+                    "Change it with the slider in the sidebar."),
+    ]
+    ui.kpi_row(_kpis)
 
     st.divider()
     L, R = st.columns([3, 2])
@@ -1011,18 +983,19 @@ def section_charts():
 
             _cur, _prev = tx.iloc[-1], (tx.iloc[-2] if len(tx) > 1 else None)
             with tc1:
-                m = st.columns(3)
-                m[0].metric(
-                    "Transactions per day" if per_day else "Transactions, latest week",
-                    f"{_cur.value:,.0f}",
-                    f"{(_cur.value / _prev.value - 1) * 100:+.1f}%"
-                    if _prev is not None and _prev.value else None)
-                m[1].metric("4-week average", f"{_cur.trend:,.0f}",
-                            help="The latest point of the trend line. Week-to-week "
-                                 "movement is mostly noise; this is the level.")
-                m[2].metric("Window total", f"{tx.baskets.sum():,.0f}",
-                            help="Every transaction across the weeks and stores "
-                                 "currently selected.")
+                ui.kpi_row([
+                    ui.kpi(
+                        "Transactions per day" if per_day else "Transactions, latest week",
+                        f"{_cur.value:,.0f}",
+                        f"{(_cur.value / _prev.value - 1) * 100:+.1f}%"
+                        if _prev is not None and _prev.value else None),
+                    ui.kpi("4-week average", f"{_cur.trend:,.0f}",
+                           help="The latest point of the trend line. Week-to-week "
+                                "movement is mostly noise; this is the level."),
+                    ui.kpi("Window total", f"{tx.baskets.sum():,.0f}",
+                           help="Every transaction across the weeks and stores "
+                                "currently selected."),
+                ])
 
             fig = go.Figure()
             fig.add_bar(x=tx.wk_date, y=tx.value, name="Transactions",
@@ -1107,27 +1080,28 @@ def section_charts():
                 piv["new_share"] = (piv.New / piv.total.replace(0, np.nan)) * 100
 
                 _c2, _p2 = piv.iloc[-1], (piv.iloc[-2] if len(piv) > 1 else None)
-                nm = st.columns(4)
-                nm[0].metric("New customers, latest week", f"{_c2.New:,.0f}",
-                             f"{(_c2.New / _p2.New - 1) * 100:+.1f}%"
-                             if _p2 is not None and _p2.New else None,
-                             help="Customers whose first ever purchase, across "
-                                  "the whole loaded history, falls in that week.")
-                nm[1].metric("Returning", f"{_c2.Returning:,.0f}",
-                             f"{(_c2.Returning / _p2.Returning - 1) * 100:+.1f}%"
-                             if _p2 is not None and _p2.Returning else None,
-                             help="Everyone else who shopped that week.")
-                nm[2].metric("New as % of customers", f"{_c2.new_share:,.1f}%",
-                             f"{_c2.new_share - _p2.new_share:+.1f}pp"
-                             if _p2 is not None and pd.notna(_p2.new_share) else None,
-                             help="Acquisition rate. Falling share with flat "
-                                  "totals means the base is ageing, not growing.")
                 _half = max(1, len(piv) // 2)
                 _early, _late = piv.New.iloc[:_half].mean(), piv.New.iloc[-_half:].mean()
-                nm[3].metric("New, window trend",
-                             f"{(_late / _early - 1) * 100:+.1f}%" if _early else "—",
-                             help="Average weekly new customers in the second "
-                                  "half of the window against the first.")
+                ui.kpi_row([
+                    ui.kpi("New customers, latest week", f"{_c2.New:,.0f}",
+                           f"{(_c2.New / _p2.New - 1) * 100:+.1f}%"
+                           if _p2 is not None and _p2.New else None,
+                           help="Customers whose first ever purchase, across "
+                                "the whole loaded history, falls in that week."),
+                    ui.kpi("Returning", f"{_c2.Returning:,.0f}",
+                           f"{(_c2.Returning / _p2.Returning - 1) * 100:+.1f}%"
+                           if _p2 is not None and _p2.Returning else None,
+                           help="Everyone else who shopped that week."),
+                    ui.kpi("New as % of customers", f"{_c2.new_share:,.1f}%",
+                           f"{_c2.new_share - _p2.new_share:+.1f}pp"
+                           if _p2 is not None and pd.notna(_p2.new_share) else None,
+                           help="Acquisition rate. Falling share with flat "
+                                "totals means the base is ageing, not growing."),
+                    ui.kpi("New, window trend",
+                           f"{(_late / _early - 1) * 100:+.1f}%" if _early else "\u2014",
+                           help="Average weekly new customers in the second "
+                                "half of the window against the first."),
+                ])
 
                 fig = go.Figure()
                 fig.add_bar(x=piv.index, y=piv.Returning, name="Returning",
@@ -1259,8 +1233,9 @@ def section_charts():
                           / ch.baskets.sum() * 100).to_dict()
             order_ch = [c for c in ["In-Store", "Non-Stop", "Delivery"]
                         if c in share_of]
-            cmap = {"In-Store": ACCENT, "Non-Stop": ACCENT_SOFT,
-                    "Delivery": WARN}
+            # same channel colours as the Retention section
+            cmap = {"In-Store": ACCENT, "Non-Stop": charts.color("series-2"),
+                    "Delivery": charts.color("series-3")}
 
             fig = px.line(ch, x="wk_date", y="share", color="channel",
                           facet_row="channel",
@@ -1299,7 +1274,10 @@ def section_charts():
             piv = piv.reindex([c for c in order if c in piv.index])
             cols = [c for c in ["In-Store", "Non-Stop", "Delivery"] if c in piv.columns]
             fig = px.imshow(piv[cols], text_auto=".0f", aspect="auto",
-                            color_continuous_scale="RdYlGn", origin="upper",
+                            color_continuous_scale=[
+                                [0, charts.color("bad")], [0.5, "#EDE6D8"],
+                                [1, charts.color("good")]],
+                            origin="upper",
                             zmin=40, zmax=160)
             fig.update_traces(textfont_size=13)
             fig.update_layout(coloraxis_showscale=False, xaxis_title="",
@@ -1308,26 +1286,12 @@ def section_charts():
             howto("channel_grid")
 
 # -------------------------------------------------------------- insights
-def section_insights():
-    from model_lab_tab import render_tldr as _render_tldr, model_note as _model_note
-    _render_tldr(q=q, keys=keys, stores=STORES, table_exists=table_exists, howto=howto)
-    st.divider()
+def _category_alerts(alert_weeks: pd.DataFrame) -> list:
+    """Control-limit breaches and run-rule signals on category penetration
+    for the last week of `alert_weeks`: a list of (severity, category,
+    message), bad first. Used by Insights and by the board."""
+    from model_lab_tab import model_note as _model_note
     _model_key = int(keys[0]) if len(keys) == 1 else 0
-
-    st.markdown("#### Alerts")
-    howto("alerts")
-
-    # Alerts run on the last COMPLETE week: a two-day week gives a noisy
-    # penetration figure, which produces alarming alerts about nothing.
-    alert_weeks = weeks.iloc[:-1] if PARTIAL_WEEK else weeks
-    if PARTIAL_WEEK and len(weeks) >= 2:
-        _aw = alert_weeks.iloc[-1]
-        st.markdown(
-            f'<p class="note">Assessed on the last complete week '
-            f'({int(_aw.iso_year)}-W{int(_aw.iso_week):02d}). The week in '
-            f'progress has too few days for the control limits to mean '
-            f'anything.</p>', unsafe_allow_html=True)
-
     alerts = []
     if len(alert_weeks) >= 5:
         cy, cwk = alert_weeks.iloc[-1]
@@ -1362,6 +1326,50 @@ def section_insights():
                 alerts.append(("bad" if ("below" in rr or "falling" in rr) else "ok",
                                r.category, rr + " on penetration"))
     alerts.sort(key=lambda a: 0 if a[0] == "bad" else 1)
+    return alerts
+
+
+def _scorecard_frame(sc_weeks: pd.DataFrame) -> pd.DataFrame:
+    """Category rows for the last week of `sc_weeks`, with week-over-week
+    change in $/100 baskets (d100) and in penetration (dpen) where both weeks
+    have enough baskets to read. Used by Insights and by the board."""
+    cy, cwk = sc_weeks.iloc[-1]
+    cur = df[(df.iso_year == cy) & (df.iso_week == cwk)].copy()
+    if len(sc_weeks) > 1:
+        py, pw = sc_weeks.iloc[-2]
+        pv = df[(df.iso_year == py) & (df.iso_week == pw)][
+            ["category", "per100", "penetration", "baskets_with"]].rename(
+            columns={"per100": "pp", "penetration": "pn",
+                     "baskets_with": "bw_prev"})
+        cur = cur.merge(pv, on="category", how="left")
+        cur["d100"] = (cur.per100 / cur.pp - 1) * 100
+        cur["dpen"] = (cur.penetration - cur.pn) * 100
+        _thin = (cur.baskets_with < WOW_MIN_BASKETS) | (cur.bw_prev < WOW_MIN_BASKETS)
+        cur.loc[_thin, ["d100", "dpen"]] = np.nan
+    return cur
+
+
+def section_insights():
+    from model_lab_tab import render_tldr as _render_tldr, model_note as _model_note
+    _render_tldr(q=q, keys=keys, stores=STORES, table_exists=table_exists, howto=howto, on_pick=go_to)
+    st.divider()
+    _model_key = int(keys[0]) if len(keys) == 1 else 0
+
+    st.markdown("#### Alerts")
+    howto("alerts")
+
+    # Alerts run on the last COMPLETE week: a two-day week gives a noisy
+    # penetration figure, which produces alarming alerts about nothing.
+    alert_weeks = weeks.iloc[:-1] if PARTIAL_WEEK else weeks
+    if PARTIAL_WEEK and len(weeks) >= 2:
+        _aw = alert_weeks.iloc[-1]
+        st.markdown(
+            f'<p class="note">Assessed on the last complete week '
+            f'({int(_aw.iso_year)}-W{int(_aw.iso_week):02d}). The week in '
+            f'progress has too few days for the control limits to mean '
+            f'anything.</p>', unsafe_allow_html=True)
+
+    alerts = _category_alerts(alert_weeks)
     if not alerts:
         st.markdown('<div class="alert a-ok">No control-limit breaches or '
                     'run-rule signals in the latest week.</div>',
@@ -1377,18 +1385,7 @@ def section_insights():
     st.markdown(f"#### Category scorecard — {int(cy)}-W{int(cwk):02d}"
                 + ("  (last complete week)" if PARTIAL_WEEK else ""))
     howto("scorecard")
-    cur = df[(df.iso_year == cy) & (df.iso_week == cwk)].copy()
-    if len(sc_weeks) > 1:
-        py, pw = sc_weeks.iloc[-2]
-        pv = df[(df.iso_year == py) & (df.iso_week == pw)][
-            ["category", "per100", "penetration", "baskets_with"]].rename(
-            columns={"per100": "pp", "penetration": "pn",
-                     "baskets_with": "bw_prev"})
-        cur = cur.merge(pv, on="category", how="left")
-        cur["d100"] = (cur.per100 / cur.pp - 1) * 100
-        cur["dpen"] = (cur.penetration - cur.pn) * 100
-        _thin = (cur.baskets_with < WOW_MIN_BASKETS) | (cur.bw_prev < WOW_MIN_BASKETS)
-        cur.loc[_thin, ["d100", "dpen"]] = np.nan
+    cur = _scorecard_frame(sc_weeks)
     cur = cur.sort_values("net", ascending=False)
     st.dataframe(pd.DataFrame({
         "Category": cur.category,
@@ -1514,7 +1511,7 @@ def section_insights():
         """)
 
             if bt.empty:
-                st.info("Not enough brand-level volume in this pair to break down.")
+                ui.empty("Not enough brand-level volume in this pair to break down.")
             else:
                 bt["change"] = pct_change(bt.net_late, bt.net_early)
                 def _dir(r):
@@ -1653,8 +1650,13 @@ def section_insights():
                     f"*Based on {n_bask:,} transactions containing both categories.*"
                     + ("  Confidence is limited at this volume." if n_bask < 300 else ""))
 
+                # the lines are written with markdown emphasis, but they are shown
+                # inside an HTML block, where markdown is not read: convert it.
+                _sug = "<br><br>".join(lines)
+                _sug = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", _sug)
+                _sug = re.sub(r"(?<![*\w])\*([^*]+)\*(?![*\w])", r"<i>\1</i>", _sug)
                 st.markdown('<div class="howto"><b>What this suggests.</b> '
-                            + "<br><br>".join(lines) + "</div>",
+                            + _sug + "</div>",
                             unsafe_allow_html=True)
 
                 # --- brand detail ---------------------------------------------
@@ -1943,7 +1945,7 @@ def section_brands():
             bs = bs.merge(bt_all[["brand", "trend"]], on="brand", how="left")
 
     if bs.empty:
-        st.info("No brand data for the selected stores and window.")
+        ui.empty("No brand data for the selected stores and window.")
     else:
         # The revenue floor has to scale with the window: $5,000 over
         # thirteen months and $5,000 over four weeks are not the same ask,
@@ -1959,7 +1961,7 @@ def section_brands():
         bs = bs[bs.net >= min_net].copy()
 
         if bs.empty:
-            st.info("No brands above that revenue threshold in this window.")
+            ui.empty("No brands above that revenue threshold in this window.")
         else:
             bs["margin"] = pd.to_numeric(bs.gm, errors="coerce") / \
                 pd.to_numeric(bs.net, errors="coerce").replace(0, float("nan")) * 100
@@ -2013,12 +2015,13 @@ def section_brands():
                 lambda v: "First" if v >= cut_first else
                           ("Business" if v >= cut_biz else "Economy"))
 
-            k = st.columns(4)
-            k[0].metric("Brands ranked", f"{len(bs):,}")
-            k[1].metric("First tier", f"{(bs.tier == 'First').sum()}",
-                        help="Top quintile by composite score.")
-            k[2].metric("Business tier", f"{(bs.tier == 'Business').sum()}")
-            k[3].metric("Economy tier", f"{(bs.tier == 'Economy').sum()}")
+            ui.kpi_row([
+                ui.kpi("Brands ranked", f"{len(bs):,}"),
+                ui.kpi("First tier", f"{(bs.tier == 'First').sum()}",
+                       help="Top quintile by composite score."),
+                ui.kpi("Business tier", f"{(bs.tier == 'Business').sum()}"),
+                ui.kpi("Economy tier", f"{(bs.tier == 'Economy').sum()}"),
+            ])
 
             period_help = ("Net sales across the selected window."
                            if not WIN_FULL else
@@ -2169,7 +2172,7 @@ def section_brands():
                      "period, A–Z. Type to search.")
 
     if bl.empty:
-        st.info("No brand data for the selected stores and window.")
+        ui.empty("No brand data for the selected stores and window.")
     else:
         # The query keeps the biggest brand on top so it can be the default,
         # but the list itself reads A-Z: people look brands up by name.
@@ -2225,16 +2228,17 @@ def section_brands():
 
             trend = (l / e - 1) * 100 if e > 0 else float("nan")
 
-            m = st.columns(4)
-            m[0].metric("Net sales", f"${net:,.0f}")
-            m[1].metric("Gross margin",
-                        f"{gm / net * 100:.1f}%" if net > 0 else "—",
-                        help=tip("gross margin"))
-            m[2].metric("Units", f"{int(units):,}")
-            m[3].metric("Trend (2nd half vs 1st)",
-                        f"{trend:+.1f}%" if pd.notna(trend) else "—",
-                        help="Net sales in the second half of the selected "
-                             "window versus the first half.")
+            ui.kpi_row([
+                ui.kpi("Net sales", f"${net:,.0f}"),
+                ui.kpi("Gross margin",
+                       f"{gm / net * 100:.1f}%" if net > 0 else "\u2014",
+                       help=tip("gross margin")),
+                ui.kpi("Units", f"{int(units):,}"),
+                ui.kpi("Trend (2nd half vs 1st)",
+                       f"{trend:+.1f}%" if pd.notna(trend) else "\u2014",
+                       help="Net sales in the second half of the selected "
+                            "window versus the first half."),
+            ])
             if fb:
                 st.markdown(f'<p class="note"><b>{fb:,}</b> customers had '
                             f'<b>{pick}</b> in their first-ever basket — '
@@ -2271,7 +2275,7 @@ def section_brands():
                         format="%G-W%V-%u", errors="coerce")
                     ytd = ytd.dropna(subset=["wk_date"]).sort_values("wk_date")
                 if len(ytd) < 2:
-                    st.info(f"Not enough weeks of {pick} sales this year to "
+                    ui.empty(f"Not enough weeks of {pick} sales this year to "
                             f"draw a year-to-date line yet.")
                 else:
                     _stores_txt = ("all stores" if len(keys) == len(STORES)
@@ -2328,7 +2332,7 @@ def section_brands():
                     charts.show(fig, key="brand_ytd", kind="line")
                     if PARTIAL_WEEK and int(_last_pt.iso_year) * 100 \
                             + int(_last_pt.iso_week) == _lw:
-                        st.caption(f"The last point (orange) is the week in "
+                        st.caption(f"The last point (the yellow dot) is the week in "
                                    f"progress — {PARTIAL_DAYS} of 7 days.")
 
             # ---- category mix + co-purchases ---------------------------------
@@ -2380,7 +2384,7 @@ def section_brands():
             with left:
                 st.markdown("##### Where its revenue sits")
                 if cm.empty:
-                    st.info("No category detail for this brand in the selected "
+                    ui.empty("No category detail for this brand in the selected "
                             "window.")
                 else:
                     cm["share"] = cm.net / cm.net.sum() * 100
@@ -2419,7 +2423,7 @@ def section_brands():
             with right:
                 st.markdown("##### Bought together")
                 if bp.empty:
-                    st.info("No co-purchase data for this brand — either it is "
+                    ui.empty("No co-purchase data for this brand — either it is "
                             "usually bought alone, or the published file "
                             "predates brand-pair tracking.")
                 else:
@@ -2471,7 +2475,7 @@ def section_brands():
             # ---- top SKUs within a category ----------------------------------
             st.markdown("##### Top SKUs")
             if not HAVE_BPW:
-                st.info("Product-level brand detail is not in the published file "
+                ui.empty("Product-level brand detail is not in the published file "
                         "yet. It appears after the next refresh.")
             else:
                 cats = q(f"""
@@ -2482,7 +2486,7 @@ def section_brands():
                 ORDER BY net DESC
             """)
                 if cats.empty:
-                    st.info(f"No product-level sales for {pick} in this window.")
+                    ui.empty(f"No product-level sales for {pick} in this window.")
                 else:
                     cl, cr = st.columns([2, 1])
                     # Same idea as the brand picker: A-Z list, biggest
@@ -2508,7 +2512,7 @@ def section_brands():
                     GROUP BY 1,2,3
                 """)
                     if sk.empty:
-                        st.info("No SKUs for that combination in this window.")
+                        ui.empty("No SKUs for that combination in this window.")
                     else:
                         for c in ("net", "gm", "units", "baskets"):
                             sk[c] = pd.to_numeric(sk[c], errors="coerce").fillna(0)
@@ -2542,18 +2546,19 @@ def section_brands():
                                                key="deep_sku_n")
                             show = agg.head(n_show)
 
-                        s1, s2, s3 = st.columns(3)
-                        s1.metric("SKUs sold", f"{len(agg):,}")
-                        s2.metric(f"{cat_pick} net", f"${agg.net.sum():,.0f}")
                         top3 = agg.nlargest(3, "net").net.sum()
-                        s3.metric("Top 3 SKU concentration",
-                                  f"{top3 / agg.net.sum() * 100:.0f}%",
-                                  help="Share of this brand's revenue in this "
-                                       "category coming from its three biggest "
-                                       "SKUs. High concentration means the "
-                                       "brand's performance here is really one "
-                                       "or two products — treat those par "
-                                       "levels as critical.")
+                        ui.kpi_row([
+                            ui.kpi("SKUs sold", f"{len(agg):,}"),
+                            ui.kpi(f"{cat_pick} net", f"${agg.net.sum():,.0f}"),
+                            ui.kpi("Top 3 SKU concentration",
+                                   f"{top3 / agg.net.sum() * 100:.0f}%",
+                                   help="Share of this brand's revenue in this "
+                                        "category coming from its three biggest "
+                                        "SKUs. High concentration means the "
+                                        "brand's performance here is really one "
+                                        "or two products \u2014 treat those par "
+                                        "levels as critical."),
+                        ])
 
                         st.dataframe(pd.DataFrame({
                             "SKU": show["product"],
@@ -2626,7 +2631,7 @@ def section_brands():
 
 # -------------------------------------------------------------- accessories
 def section_accessories():
-    st.markdown("#### Accessory performance by store")
+    ui.section("Accessory performance by store")
     st.markdown(
         '<div class="howto"><b>How to read this tab.</b> Pick a week and '
         'compare the stores on how accessories move: how often an accessory '
@@ -2810,7 +2815,7 @@ def section_accessories():
 
 # -------------------------------------------------------------- redemptions
 def section_redemptions():
-    st.markdown("#### Loyalty Redemptions")
+    ui.section("Loyalty redemptions")
     st.markdown('<div class="howto"><b>How to read this tab.</b> '
                 'Redemptions are discounts given back to loyalty members. '
                 'A high redemption rate means many customers are using their '
@@ -2843,7 +2848,7 @@ def section_redemptions():
     """)
 
     if red.empty or red.redeem_baskets.sum() == 0:
-        st.info("No redemption data in the published file.")
+        ui.empty("No redemption data in the published file.")
     else:
         red["wk_date"] = pd.to_datetime(
             red.iso_year.astype(str) + "-W" + red.iso_week.astype(str).str.zfill(2) + "-1",
@@ -2870,23 +2875,25 @@ def section_redemptions():
                 return None
             return f"{(cur_val/prev_val-1)*100:+.1f}%"
 
-        c = st.columns(4)
-        c[0].metric("Redemption Rate",
-                    f"{cur.redeem_rate*100:.1f}%" if pd.notna(cur.redeem_rate) and cur.redeem_rate > 0 else "—",
-                    fmt_delta(cur.redeem_rate, prev.redeem_rate) if prev is not None else None,
-                    help="Share of baskets that included a loyalty redemption.")
-        c[1].metric("Redemption Value",
-                    f"${cur.redeem_value:,.0f}" if pd.notna(cur.redeem_value) and cur.redeem_value > 0 else "—",
-                    fmt_delta(cur.redeem_value, prev.redeem_value) if prev is not None else None,
-                    help="Total value redeemed in the latest active week.")
-        c[2].metric("Avg Redemption / Basket",
-                    f"${cur.redeem_per_basket:.2f}" if pd.notna(cur.redeem_per_basket) and cur.redeem_per_basket > 0 else "—",
-                    fmt_delta(cur.redeem_per_basket, prev.redeem_per_basket) if prev is not None else None,
-                    help="Average discount per total basket.")
-        c[3].metric("Redemptions as % of Net",
-                    f"{cur.redeem_pct_of_net*100:.1f}%" if pd.notna(cur.redeem_pct_of_net) and cur.redeem_pct_of_net > 0 else "—",
-                    fmt_delta(cur.redeem_pct_of_net, prev.redeem_pct_of_net) if prev is not None else None,
-                    help="Redemption value divided by net sales.")
+        _dash = "\u2014"
+        ui.kpi_row([
+            ui.kpi("Redemption Rate",
+                   f"{cur.redeem_rate*100:.1f}%" if pd.notna(cur.redeem_rate) and cur.redeem_rate > 0 else _dash,
+                   fmt_delta(cur.redeem_rate, prev.redeem_rate) if prev is not None else None,
+                   help="Share of baskets that included a loyalty redemption."),
+            ui.kpi("Redemption Value",
+                   f"${cur.redeem_value:,.0f}" if pd.notna(cur.redeem_value) and cur.redeem_value > 0 else _dash,
+                   fmt_delta(cur.redeem_value, prev.redeem_value) if prev is not None else None,
+                   help="Total value redeemed in the latest active week."),
+            ui.kpi("Avg Redemption / Basket",
+                   f"${cur.redeem_per_basket:.2f}" if pd.notna(cur.redeem_per_basket) and cur.redeem_per_basket > 0 else _dash,
+                   fmt_delta(cur.redeem_per_basket, prev.redeem_per_basket) if prev is not None else None,
+                   help="Average discount per total basket."),
+            ui.kpi("Redemptions as % of Net",
+                   f"{cur.redeem_pct_of_net*100:.1f}%" if pd.notna(cur.redeem_pct_of_net) and cur.redeem_pct_of_net > 0 else _dash,
+                   fmt_delta(cur.redeem_pct_of_net, prev.redeem_pct_of_net) if prev is not None else None,
+                   help="Redemption value divided by net sales."),
+        ])
 
         st.divider()
         L, R = st.columns([3, 2])
@@ -2922,18 +2929,21 @@ def section_redemptions():
                 red_store["label"] = red_store.apply(
                     lambda r: f"${r.redeem_value/1e3:.0f}k<br>({r.redeem_rate*100:.1f}%)", axis=1)
                 fig = px.bar(red_store, x="store", y="redeem_value",
-                             color="redeem_rate", color_continuous_scale="Greens",
+                             color="redeem_rate",
+                             color_continuous_scale=[
+                                 [0, ACCENT_SOFT], [1, ACCENT]],
                              text="label")
                 fig.update_traces(textposition="outside", textfont_size=11,
                                   cliponaxis=False)
                 fig.update_layout(yaxis_title="Redemption $", xaxis_title="",
                                   coloraxis_colorbar=dict(title="Rate %",
-                                                          ticksuffix="%"))
+                                                          tickformat=".1%"))
                 fig.update_yaxes(tickformat="$~s")
                 charts.show(fig, key="pc9", kind="bar")
                 st.markdown('<p class="note"><b>Bar height</b> = total redemption '
-                            'dollars. <b>Color</b> = redemption rate (darker green '
-                            '= higher engagement).</p>',
+                            'dollars. <b>Colour</b> = redemption rate (darker blue '
+                            '= higher engagement); the rate is also printed '
+                            'on each bar.</p>',
                             unsafe_allow_html=True)
             else:
                 st.markdown('<p class="note">Select multiple stores in the '
@@ -3111,10 +3121,10 @@ def section_redemptions():
     """)
 
     if not table_exists("dash_brand_redemption"):
-        st.info("The published data file predates this tab. It will populate "
+        ui.empty("The published data file predates this tab. It will populate "
                 "after the next scheduled refresh rebuilds it.")
     elif rd.empty or rd.spend.sum() == 0:
-        st.info("No redemption data yet. Redemption attribution runs during "
+        ui.empty("No redemption data yet. Redemption attribution runs during "
                 "the ETL, so periods loaded before it existed do not have it "
                 "— a full reload populates them.")
     else:
@@ -3122,17 +3132,18 @@ def section_redemptions():
         unattributed = rd[rd.brand.isna()]
         total = rd.spend.sum()
 
-        k = st.columns(4)
-        k[0].metric("Total redeemed", f"${total:,.0f}",
-                    help="Value of loyalty offers redeemed in the loaded period.")
-        k[1].metric("Redemptions", f"{int(rd.redemptions.sum()):,}")
-        k[2].metric("Attributed to a brand",
-                    f"{attributed.spend.sum()/total*100:.0f}%",
-                    help="The rest could not be matched to a product with confidence.")
         fv = attributed.first_visit.sum()
         est = attributed.established.sum()
-        k[3].metric("First-visit redeemers", f"{int(fv):,}",
-                    help="Customers who redeemed on their first-ever visit.")
+        ui.kpi_row([
+            ui.kpi("Total redeemed", f"${total:,.0f}",
+                   help="Value of loyalty offers redeemed in the loaded period."),
+            ui.kpi("Redemptions", f"{int(rd.redemptions.sum()):,}"),
+            ui.kpi("Attributed to a brand",
+                   f"{attributed.spend.sum()/total*100:.0f}%",
+                   help="The rest could not be matched to a product with confidence."),
+            ui.kpi("First-visit redeemers", f"{int(fv):,}",
+                   help="Customers who redeemed on their first-ever visit."),
+        ])
 
         if est > 0:
             share_new = fv / max(fv + est, 1) * 100
@@ -3263,16 +3274,17 @@ def section_redemptions():
             """)
 
             if sku.empty:
-                st.info(f"No redeemed offers matched to {sel_brand}.")
+                ui.empty(f"No redeemed offers matched to {sel_brand}.")
             else:
                 sku["cost_per_redemption"] = sku.spend / sku.redemptions.replace(
                     0, float("nan"))
 
-                m = st.columns(3)
                 _real = sku[sku.sku.astype(str) != "Not resolved to a product"]
-                m[0].metric("SKUs redeemed", f"{len(_real):,}")
-                m[1].metric("Redemptions", f"{int(sku.redemptions.sum()):,}")
-                m[2].metric("Redemption $", f"${sku.spend.sum():,.0f}")
+                ui.kpi_row([
+                    ui.kpi("SKUs redeemed", f"{len(_real):,}"),
+                    ui.kpi("Redemptions", f"{int(sku.redemptions.sum()):,}"),
+                    ui.kpi("Redemption $", f"${sku.spend.sum():,.0f}"),
+                ])
 
                 st.dataframe(pd.DataFrame({
                     "SKU / Offer": sku.sku,
@@ -3322,7 +3334,7 @@ def section_redemptions():
             GROUP BY 1,2,3,4
         """)
             if subs_raw.empty:
-                st.info("No substitutions resolved yet. They appear after the "
+                ui.empty("No substitutions resolved yet. They appear after the "
                         "next data rebuild, once re-matching has run.")
             else:
                 on = subs_raw.apply(
@@ -3337,8 +3349,9 @@ def section_redemptions():
                             .sort_values("spend", ascending=False))
 
                 if subs.empty:
-                    st.info("Every resolved substitution was the advertised "
-                            "reward — no off-menu picks in this window.")
+                    ui.empty("Every resolved substitution was the advertised "
+                             "reward \u2014 no off-menu picks in this window.",
+                             title="Nothing off the menu")
                 else:
                     st.dataframe(pd.DataFrame({
                         "SKU chosen": subs.sku,
@@ -3447,13 +3460,12 @@ def section_redemptions():
 
 # -------------------------------------------------------------- projections
 def section_projections():
-    st.markdown("#### Next Quarter Projection")
-    st.markdown(f'<p class="note">A straight-line fit over the last '
-                f'<b>{min(26, len(WIN))} complete weeks</b> of your selected '
-                f'window (at most 26, and a partial latest week is left out), '
-                f'extended 13 weeks forward. It has no seasonal term. Use as a '
-                f'baseline, not a forecast.</p>',
-                unsafe_allow_html=True)
+    ui.section("Next quarter projection",
+               blurb=f"A straight-line fit over the last "
+                     f"**{min(26, len(WIN))} complete weeks** of your selected "
+                     f"window (at most 26, and a partial latest week is left out), "
+                     f"extended 13 weeks forward. It has no seasonal term. Use as a "
+                     f"baseline, not a forecast.")
     if len(WIN) < 12:
         st.markdown(
             f'<div class="alert a-warn">A 13-week projection off '
@@ -3467,7 +3479,7 @@ def section_projections():
         ORDER BY 1,2
     """)
     if len(proj_bw) < 8:
-        st.info("Not enough weekly history to build a projection.")
+        ui.empty("Not enough weekly history to build a projection.")
     else:
         proj_bw["wk_date"] = pd.to_datetime(
             proj_bw.iso_year.astype(str) + "-W" + proj_bw.iso_week.astype(str).str.zfill(2) + "-1",
@@ -3481,7 +3493,7 @@ def section_projections():
                   if PARTIAL_WEEK and proj_bw.wk_date.iloc[-1] == _lw_date
                   else proj_bw).reset_index(drop=True)
         if len(fit_bw) < 8:
-            st.info("Not enough complete weeks to build a projection.")
+            ui.empty("Not enough complete weeks to build a projection.")
             return
         trend_n = min(26, len(fit_bw))
         trend_bw = fit_bw.tail(trend_n).copy().reset_index(drop=True)
@@ -3505,13 +3517,14 @@ def section_projections():
         total_proj_baskets = proj_df.projected_baskets.sum()
         cur_quarter = fit_bw.tail(13).net.sum()
         cur_baskets = fit_bw.tail(13).baskets.sum()
-        c = st.columns(4)
-        c[0].metric("Projected Quarter Net", f"${total_proj_net:,.0f}",
-                    f"{(total_proj_net/cur_quarter-1)*100:+.1f}% vs last 13 wks")
-        c[1].metric("Projected Baskets", f"{total_proj_baskets:,.0f}",
-                    f"{(total_proj_baskets/cur_baskets-1)*100:+.1f}% vs last 13 wks")
-        c[2].metric("Projected ATV", f"${total_proj_net/total_proj_baskets:.2f}")
-        c[3].metric("Trend weeks used", f"{trend_n}")
+        ui.kpi_row([
+            ui.kpi("Projected Quarter Net", f"${total_proj_net:,.0f}",
+                   f"{(total_proj_net/cur_quarter-1)*100:+.1f}% vs last 13 wks"),
+            ui.kpi("Projected Baskets", f"{total_proj_baskets:,.0f}",
+                   f"{(total_proj_baskets/cur_baskets-1)*100:+.1f}% vs last 13 wks"),
+            ui.kpi("Projected ATV", f"${total_proj_net/total_proj_baskets:.2f}"),
+            ui.kpi("Trend weeks used", f"{trend_n}"),
+        ])
         st.divider()
         heading("Projected net sales by week")
         fig = go.Figure()
@@ -3610,14 +3623,14 @@ def section_projections():
                                   hovermode="x unified")
                 charts.show(fig, key="pc16", kind="bar")
             else:
-                st.info("Not enough category history to project.")
+                ui.empty("Not enough category history to project.")
 
 # ----------------------------------------------------------------- glossary
 def section_terms():
-    st.markdown("#### What the terms mean")
-    st.markdown('<p class="note">Everything on this dashboard, in plain '
-                'language. Terms with a dotted underline elsewhere show a '
-                'short version on hover.</p>', unsafe_allow_html=True)
+    ui.section("What the terms mean",
+               blurb="Everything on this dashboard, in plain language. Terms "
+                     "with a dotted underline elsewhere show a short version "
+                     "on hover.")
 
     groups = [
         ("Money and volume",
@@ -4072,7 +4085,7 @@ def _lift(now, base):
 
 
 def render_takeovers():
-    st.subheader("Brand Takeovers")
+    ui.section("Brand takeovers")
     st.markdown(
         '<div class="howto"><b>How to read this.</b> Each takeover window is '
         'measured <b>per day</b> and compared against two baselines, side by '
@@ -4100,7 +4113,7 @@ def render_takeovers():
 
     daily = takeover_daily()
     if daily.empty:
-        st.info(
+        ui.empty(
             "This tab reads day-level brand sales. On your own computer it "
             "uses the full local data file automatically. Online it fills in "
             "after the next data refresh — the refresh now publishes the "
@@ -4154,12 +4167,14 @@ def render_takeovers():
                 'since its first sale (date in the <b>Baseline since</b> '
                 'column), excluding its takeover windows.</p>',
                 unsafe_allow_html=True)
-    st.dataframe(
-        score.style.format({
+    # heat_table with no shading: same formats, but a blank prints as a dash
+    # instead of the word "None" (an upcoming takeover has no numbers yet).
+    _score_sty = heat.heat_table(score, {}, {
             "Net/day": "${:,.0f}", "vs prior 4 wks %": "{:+.0f}%",
             "vs period avg %": "{:+.0f}%", "Share during %": "{:.1f}%",
-            "Share prior %": "{:.1f}%", "Baskets/day": "{:,.1f}"}),
-        use_container_width=True, hide_index=True)
+            "Share prior %": "{:.1f}%", "Baskets/day": "{:,.1f}"})
+    st.dataframe(_score_sty, column_config=heat.blank_config(_score_sty),
+                 use_container_width=True, hide_index=True)
     st.download_button("Download scorecard (CSV)", score.to_csv(index=False),
                        "takeover_scorecard.csv", "text/csv", key="tk_dl")
 
@@ -4178,7 +4193,7 @@ def render_takeovers():
                        + ", ".join(s["matched"]))
 
         if not s or s.get("status") == "upcoming":
-            st.info("This takeover has not started yet in the loaded data.")
+            ui.empty("This takeover has not started yet in the loaded data.")
             return
         du, pr, pe = s["during"], s["prior"], s["period"]
         if du["net"] <= 0:
@@ -4193,21 +4208,24 @@ def render_takeovers():
                 f'per day, so they are comparable, but the story is not '
                 f'finished.</div>', unsafe_allow_html=True)
 
-        m = st.columns(4)
-        m[0].metric("Net sales / day", f"${du['net_pd']:,.0f}",
-                    delta=(f"{_lift(du['net_pd'], pr['net_pd']):+.0f}% vs prior 4 wks"
-                           if pr and pr["net_pd"] > 0 else None))
-        m[1].metric("Share of store", f"{du['share']:.1f}%",
-                    delta=(f"{du['share'] - pr['share']:+.1f} pts vs prior"
-                           if pr and pd.notna(pr["share"]) else None))
-        if pd.notna(du["baskets_pd"]):
-            m[2].metric("Baskets w/ brand / day", f"{du['baskets_pd']:,.1f}",
-                        delta=(f"{_lift(du['baskets_pd'], pr['baskets_pd']):+.0f}%"
-                               if pr and pr["baskets_pd"] > 0 else None))
-        if pd.notna(du["units_pd"]):
-            m[3].metric("Units / day", f"{du['units_pd']:,.1f}",
-                        delta=(f"{_lift(du['units_pd'], pr['units_pd']):+.0f}%"
-                               if pr and pr["units_pd"] > 0 else None))
+        ui.kpi_row([
+            ui.kpi("Net sales / day", f"${du['net_pd']:,.0f}",
+                   (f"{_lift(du['net_pd'], pr['net_pd']):+.0f}% vs prior 4 wks"
+                    if pr and pr["net_pd"] > 0 else None)),
+            ui.kpi("Share of store", f"{du['share']:.1f}%",
+                   (f"{du['share'] - pr['share']:+.1f} pts vs prior"
+                    if pr and pd.notna(pr["share"]) else None)),
+            ui.kpi("Baskets w/ brand / day", f"{du['baskets_pd']:,.1f}",
+                   (f"{_lift(du['baskets_pd'], pr['baskets_pd']):+.0f}%"
+                    if pr and pr["baskets_pd"] > 0 else None),
+                   delta_note="vs prior 4 wks")
+            if pd.notna(du["baskets_pd"]) else None,
+            ui.kpi("Units / day", f"{du['units_pd']:,.1f}",
+                   (f"{_lift(du['units_pd'], pr['units_pd']):+.0f}%"
+                    if pr and pr["units_pd"] > 0 else None),
+                   delta_note="vs prior 4 wks")
+            if pd.notna(du["units_pd"]) else None,
+        ])
 
         # --- the two baselines, side by side ------------------------------------
         st.markdown("##### During the takeover vs both baselines")
@@ -4222,12 +4240,12 @@ def render_takeovers():
                 "Net/day": r["net_pd"], "Units/day": r["units_pd"],
                 "Baskets/day": r["baskets_pd"], "Share of store %": r["share"],
                 "Margin %": r["gm_pct"]})
-        st.dataframe(
-            pd.DataFrame(base_rows).style.format({
+        _base_sty = heat.heat_table(pd.DataFrame(base_rows), {}, {
                 "Net/day": "${:,.0f}", "Units/day": "{:,.1f}",
                 "Baskets/day": "{:,.1f}", "Share of store %": "{:.1f}%",
-                "Margin %": "{:.0f}%"}),
-            use_container_width=True, hide_index=True)
+                "Margin %": "{:.0f}%"})
+        st.dataframe(_base_sty, column_config=heat.blank_config(_base_sty),
+                     use_container_width=True, hide_index=True)
         st.caption(f"Baseline: the brand's average day since first sale on "
                    f"{pe['since']:%Y-%m-%d} ({pe['days']} days), excluding its "
                    f"takeover windows.")
@@ -4253,14 +4271,14 @@ def render_takeovers():
                 "Share prior %": p_s["share"] if p_s else np.nan,
                 "Baskets/day": d_s["baskets_pd"]})
         if st_rows:
-            st.dataframe(
-                pd.DataFrame(st_rows).style.format({
+            _st_sty = heat.heat_table(pd.DataFrame(st_rows), {}, {
                     "Net/day": "${:,.0f}", "vs prior 4 wks %": "{:+.0f}%",
                     "Share during %": "{:.1f}%", "Share prior %": "{:.1f}%",
-                    "Baskets/day": "{:,.1f}"}),
-                use_container_width=True, hide_index=True)
+                    "Baskets/day": "{:,.1f}"})
+            st.dataframe(_st_sty, column_config=heat.blank_config(_st_sty),
+                         use_container_width=True, hide_index=True)
         else:
-            st.info("No per-store data for this takeover and store selection.")
+            ui.empty("No per-store data for this takeover and store selection.")
 
         # --- daily chart with the window shaded ----------------------------------
         st.markdown("##### Daily sales, takeover window shaded")
@@ -4350,12 +4368,13 @@ def render_takeovers():
                             'are counted separately below. Whole-period offer '
                             'analysis lives on the Discounting tab.</p>',
                             unsafe_allow_html=True)
-                g = st.columns(3)
-                g[0].metric("Discounted units",
-                            f"{int(inwin.redemptions.iloc[0]):,}")
-                g[1].metric("Net sales", f"${inwin.spend.iloc[0]:,.0f}")
-                g[2].metric("Avg unit price",
-                            f"${inwin.spend.iloc[0] / max(inwin.redemptions.iloc[0], 1):,.2f}")
+                ui.kpi_row([
+                    ui.kpi("Discounted units",
+                           f"{int(inwin.redemptions.iloc[0]):,}"),
+                    ui.kpi("Net sales", f"${inwin.spend.iloc[0]:,.0f}"),
+                    ui.kpi("Avg unit price",
+                           f"${inwin.spend.iloc[0] / max(inwin.redemptions.iloc[0], 1):,.2f}"),
+                ])
 
         # --- GWP reconciliation: received vs processed ---------------------------
         if table_exists("dash_gwp_receipt"):
@@ -4507,29 +4526,29 @@ def render_takeovers():
                                     "  \n*(properly-rung units only — mis-rung "
                                     "lines are counted in the tile above)*")
 
-                c = st.columns(5)
-                c[0].metric("GWP out the door", f"{int(out_door):,}",
-                            help="Every GWP unit that left during the window, "
-                                 "by any route.")
-                c[1].metric("Received", f"{int(received_tot):,}")
-                if has_rung:
-                    c[2].metric("On the GWP SKU", f"{int(rung_tot):,}",
-                                help="Units rung on the promo's own '(GWP)' "
-                                     "item — per SKU, inside the window.")
-                else:
-                    c[2].metric("On the GWP SKU", "—",
-                                help="Per-SKU GWP sales (dash_gwp_day) are not "
-                                     "published yet, so only mis-rung lines are "
-                                     "counted above. Out-the-door will read low "
-                                     "until the next refresh.")
-                c[3].metric("Mis-rung", f"{int(merged.misrung.sum()):,}",
-                            help="Sale lines keyed as a bare SKU number, matched "
-                                 "to these GWP receipts.")
                 remaining = received_tot - out_door
-                c[4].metric("Still out there", f"{int(remaining):,}",
-                            help="Received minus out-the-door. Includes stock "
-                                 "still on the shelf — check the back of house "
-                                 "before chasing a gap.")
+                ui.kpi_row([
+                    ui.kpi("GWP out the door", f"{int(out_door):,}",
+                           help="Every GWP unit that left during the window, "
+                                "by any route."),
+                    ui.kpi("Received", f"{int(received_tot):,}"),
+                    ui.kpi("On the GWP SKU", f"{int(rung_tot):,}",
+                           help="Units rung on the promo's own '(GWP)' "
+                                "item \u2014 per SKU, inside the window.")
+                    if has_rung else
+                    ui.kpi("On the GWP SKU", "\u2014",
+                           help="Per-SKU GWP sales (dash_gwp_day) are not "
+                                "published yet, so only mis-rung lines are "
+                                "counted above. Out-the-door will read low "
+                                "until the next refresh."),
+                    ui.kpi("Mis-rung", f"{int(merged.misrung.sum()):,}",
+                           help="Sale lines keyed as a bare SKU number, matched "
+                                "to these GWP receipts."),
+                    ui.kpi("Still out there", f"{int(remaining):,}",
+                           help="Received minus out-the-door. Includes stock "
+                                "still on the shelf \u2014 check the back of house "
+                                "before chasing a gap."),
+                ])
 
                 tbl = pd.DataFrame({
                     "GWP item": merged["product"],
@@ -4679,7 +4698,7 @@ _LIFT_FMT = {"Net/wk placed": "${:,.0f}", "Net/wk baseline": "${:,.0f}", "Lift":
 
 
 def render_vm():
-    st.subheader("Visual Merchandising")
+    ui.section("Visual merchandising")
     st.markdown(
         '<div class="howto"><b>How to read this.</b> Each brand-store-week is '
         'tagged with where the brand sat on the floor that week, from the '
@@ -4696,7 +4715,7 @@ def render_vm():
     cond = _vm_where()
     bw = q(f"SELECT * FROM dash_vm_brand_week WHERE {cond}")
     if bw.empty:
-        st.info("No floor-set data in the loaded file for this window. "
+        ui.empty("No floor-set data in the loaded file for this window. "
                 "Run vm_ingest.py then publish_vm.py, or widen the week slider.")
         return
     n_tk = int(bw.in_takeover.sum())
@@ -4708,20 +4727,21 @@ def render_vm():
     pairs = _vm_pairs(placed, base)          # the one population every lift uses
     population = pairs.index
     shelf_lift = (pairs.ratio.median() - 1) if len(pairs) else None
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Brand-weeks on shelf", f"{len(placed):,}")
-    c2.metric("Net from placed brands", f"{placed.net.sum() / max(bw.net.sum(), 1):.0%}",
-              help="Share of all brand net in the window earned by brands on a "
-                   "recorded shelf position that week")
-    c3.metric("Shelf lift vs no placement",
-              "—" if shelf_lift is None else f"{shelf_lift:+.0%}",
-              help=(f"{len(pairs)} brand-stores with ≥{VM_MIN_WEEKS} placed weeks and "
-                    f"≥{VM_MIN_WEEKS} unplaced weeks. Median net/wk placed "
-                    f"${pairs.median_t.median():,.0f} vs ${pairs.median_b.median():,.0f} "
-                    f"unplaced.") if len(pairs) else None)
-    c4.metric("Takeover brand-weeks set aside", f"{n_tk:,}",
-              help="Brand-store-weeks inside a Takeover window, excluded from the "
-                   "figures above; see the Takeover cross-reference below")
+    ui.kpi_row([
+        ui.kpi("Brand-weeks on shelf", f"{len(placed):,}"),
+        ui.kpi("Net from placed brands", f"{placed.net.sum() / max(bw.net.sum(), 1):.0%}",
+               help="Share of all brand net in the window earned by brands on a "
+                    "recorded shelf position that week"),
+        ui.kpi("Shelf lift vs no placement",
+               "\u2014" if shelf_lift is None else f"{shelf_lift:+.0%}",
+               help=(f"{len(pairs)} brand-stores with \u2265{VM_MIN_WEEKS} placed weeks and "
+                     f"\u2265{VM_MIN_WEEKS} unplaced weeks. Median net/wk placed "
+                     f"${pairs.median_t.median():,.0f} vs ${pairs.median_b.median():,.0f} "
+                     f"unplaced.") if len(pairs) else None),
+        ui.kpi("Takeover brand-weeks set aside", f"{n_tk:,}",
+               help="Brand-store-weeks inside a Takeover window, excluded from the "
+                    "figures above; see the Takeover cross-reference below"),
+    ])
     st.markdown(f'<p class="note">{VM_COMPARED_TO} Every lift table below is computed '
                 f'on the same {len(pairs)} brand-stores as the headline, so the rows are '
                 f'slices of one population rather than separate samples. Lift is a median '
@@ -4756,7 +4776,7 @@ def render_vm():
     st.markdown("##### Shelf to shelf — same brand, different tier")
     tp = _vm_tier_pairs(bw)
     if tp.empty:
-        st.info("No brand-store spent 2+ weeks on two different tiers in this window.")
+        ui.empty("No brand-store spent 2+ weeks on two different tiers in this window.")
     else:
         st.dataframe(tp.style.format(_LIFT_FMT, na_rep="—"),
                      use_container_width=True, hide_index=True)
@@ -4798,7 +4818,7 @@ def render_vm():
     mv = d[d.prev_state.notna() &
            ((d.prev_state != d.placement_state) | (d.prev_tier.fillna("") != d.best_tier.fillna("")))].copy()
     if mv.empty:
-        st.info("No placement changes inside the selected weeks.")
+        ui.empty("No placement changes inside the selected weeks.")
     else:
         mv["Δ net"] = mv.net - mv.prev_net
         mv["Δ %"] = mv["Δ net"] / mv.prev_net.replace(0, np.nan)
@@ -4818,7 +4838,7 @@ def render_vm():
     st.markdown("##### Stock on the floor — the confounder")
     has_stock = "floor_end" in bw.columns and bw.floor_end.notna().any()
     if not has_stock:
-        st.info("No stock history in the loaded file yet. Once inv_ingest.py has run "
+        ui.empty("No stock history in the loaded file yet. Once inv_ingest.py has run "
                 "(Dutchie Current Inventory + Inventory Adjustments exports), this section "
                 "shows lift with stockout weeks removed, wasted slots, and sell-through by tier.")
     else:
@@ -4836,16 +4856,17 @@ def render_vm():
         clean = sw[sw.brand_stockout.eq(False)]          # NULL = unknown, not clean
         a = _vm_pairs(sw[sw.shelf_slots > 0], sw[sw.placement_state == "none"])
         b_ = _vm_pairs(clean[clean.shelf_slots > 0], clean[clean.placement_state == "none"])
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Shelf lift, stock weeks only",
-                  "—" if a.empty else f"{a.ratio.median() - 1:+.0%}",
-                  help=f"{len(a)} brand-stores, same formula as the headline, restricted to weeks with stock data")
-        c2.metric("Shelf lift, stockout weeks removed",
-                  "—" if b_.empty else f"{b_.ratio.median() - 1:+.0%}",
-                  help=f"{len(b_)} brand-stores. Placed and unplaced weeks both exclude stockouts")
         n_wasted = int((sw.shelf_slots > 0).__and__(sw.brand_stockout.fillna(False).astype(bool)).sum())
-        c3.metric("Wasted slots (placed but stocked out)", f"{n_wasted:,}",
-                  help="Brand-store-weeks with a recorded shelf position where the brand ran out on the floor")
+        ui.kpi_row([
+            ui.kpi("Shelf lift, stock weeks only",
+                   "\u2014" if a.empty else f"{a.ratio.median() - 1:+.0%}",
+                   help=f"{len(a)} brand-stores, same formula as the headline, restricted to weeks with stock data"),
+            ui.kpi("Shelf lift, stockout weeks removed",
+                   "\u2014" if b_.empty else f"{b_.ratio.median() - 1:+.0%}",
+                   help=f"{len(b_)} brand-stores. Placed and unplaced weeks both exclude stockouts"),
+            ui.kpi("Wasted slots (placed but stocked out)", f"{n_wasted:,}",
+                   help="Brand-store-weeks with a recorded shelf position where the brand ran out on the floor"),
+        ])
 
         left, right = st.columns(2)
         with left:
@@ -4908,7 +4929,7 @@ def render_vm():
     def _frag_vm_xref():
         xref = q("SELECT * FROM dash_vm_takeover_xref")
         if xref.empty:
-            st.info("No Takeover cross-reference in the loaded file yet.")
+            ui.empty("No Takeover cross-reference in the loaded file yet.")
         else:
             if len(keys) != len(STORES):
                 xref = xref[xref.store_key.isin(keys)]
@@ -5142,9 +5163,9 @@ def section_gm_scorecard():
 # WIN, keys, wf/af, scoped() and friends -- is computed once above, as module
 # globals, exactly as before.
 #
-# The selection lives in st.session_state["section"] and is mirrored to the
-# ?tab= query parameter, so a link opens on a section and a reload keeps the
-# place. Names and order are the old tab names and order.
+# The selection is mirrored to the ?tab= query parameter, so a link opens on a
+# section and a reload keeps the place. Section names and slugs are the old
+# tab names; they are shown in two levels (see NAV_GROUPS below).
 # ===========================================================================
 
 NAV = [
@@ -5172,6 +5193,32 @@ _NAV_BY_SLUG = {n[1]: n[0] for n in NAV}
 _NAV_SLUG = {n[0]: n[1] for n in NAV}
 _NAV_FN = {n[0]: n[2] for n in NAV}
 
+# Two levels: six groups across the top, that group's sections underneath.
+# NAV above is still the list of sections (label, ?tab= slug, function); this
+# only says which group each one sits in and in what order. A section left
+# out of every group is appended to the last one, so it can never go missing.
+NAV_GROUPS = [
+    ("Overview",  ["Charts", "Insights", "GM Scorecard"]),
+    ("Products",  ["Brands", "Brand Efficiency", "Accessories", "Visual Merch"]),
+    ("Customers", ["Loyalty", "Retention", "Audiences", "Redemptions", "Discounting"]),
+    ("Marketing", ["Takeovers", "Promo Lab", "Events"]),
+    ("Forecast",  ["Projections", "Model Lab"]),
+    ("Help",      ["What the terms mean"]),
+]
+NAV_GROUPS = [(g, [x for x in labs if x in _NAV_FN]) for g, labs in NAV_GROUPS]
+_grouped = {x for _, labs in NAV_GROUPS for x in labs}
+NAV_GROUPS[-1][1].extend(x for x in _NAV_LABELS if x not in _grouped)
+NAV_GROUPS = [(g, labs) for g, labs in NAV_GROUPS if labs]
+_GROUP_NAMES = [g for g, _ in NAV_GROUPS]
+_GROUP_SECTIONS = dict(NAV_GROUPS)
+_GROUP_OF = {x: g for g, labs in NAV_GROUPS for x in labs}
+
+
+def _sec_key(group: str) -> str:
+    """Widget key of a group's second-level pills (each group remembers the
+    section it was last on)."""
+    return "nav_sec_" + re.sub(r"[^a-z0-9]+", "_", group.lower()).strip("_")
+
 
 def _tab_from_url() -> str | None:
     """Section label named by ?tab=, accepting a slug or the label itself."""
@@ -5189,28 +5236,184 @@ def _tab_from_url() -> str | None:
     return None
 
 
-def _keep_section():
-    """A pill can be clicked off, leaving no section. Put it back."""
-    if st.session_state.get("section") is None:
-        st.session_state["section"] = st.session_state.get(
-            "_section_last", _NAV_LABELS[0])
+def go_to(target) -> None:
+    """Open a section, given its label or ?tab= slug. Safe as a button
+    callback: it only sets the two navigation values, before the pills draw."""
+    lab = _NAV_BY_SLUG.get(str(target).strip().lower(), target)
+    if lab not in _GROUP_OF:
+        return
+    st.session_state["nav_group"] = _GROUP_OF[lab]
+    st.session_state[_sec_key(_GROUP_OF[lab])] = lab
 
 
+# ---- where are we? ------------------------------------------------------
+# State is two plain values, read fresh on every run (no callbacks to miss):
+# st.session_state["nav_group"] and one "nav_sec_<group>" per group.
 _url_pick = _tab_from_url()
-if st.session_state.get("section") not in _NAV_LABELS:
-    st.session_state["section"] = _url_pick or _NAV_LABELS[0]
-elif (_url_pick and _url_pick != st.session_state["section"]
-      and st.query_params.get("tab") != st.session_state.get("_tab_written")):
+if st.session_state.get("nav_group") not in _GROUP_NAMES:
+    if st.session_state.get("nav_group") is None and "_group_last" in st.session_state:
+        # A pill can be clicked off, leaving nothing selected. Put it back.
+        st.session_state["nav_group"] = st.session_state["_group_last"]
+    else:
+        go_to(_url_pick or st.session_state.get("section") or _NAV_LABELS[0])
+        if st.session_state.get("nav_group") not in _GROUP_NAMES:
+            go_to(_NAV_LABELS[0])
+elif (_url_pick and st.query_params.get("tab") != st.session_state.get("_tab_written")):
     # The URL changed from outside (back button, pasted link): follow it.
-    st.session_state["section"] = _url_pick
+    go_to(_url_pick)
 
-st.pills("Section", _NAV_LABELS, key="section", label_visibility="collapsed",
-         on_change=_keep_section)
-_sec = st.session_state.get("section") or _NAV_LABELS[0]
-st.session_state["_section_last"] = _sec
+_grp = st.session_state["nav_group"]
+_skey = _sec_key(_grp)
+if st.session_state.get(_skey) not in _GROUP_SECTIONS[_grp]:
+    _was = st.session_state.get("_sec_last_" + _grp)
+    st.session_state[_skey] = _was if _was in _GROUP_SECTIONS[_grp] else _GROUP_SECTIONS[_grp][0]
+_sec = st.session_state[_skey]
+
+
+# ---- Hero: masthead + departures board (fills the slot made at the top) --
+def _board_items() -> list[dict]:
+    """Up to five one-line facts for the board. Every figure comes from a
+    helper a section already uses; nothing is computed specially for it."""
+    out: list[dict] = []
+    _vs = "on the week before"
+
+    def _dir(pct) -> str:
+        return f"up {abs(pct):.1f}%" if pct > 0 else (f"down {abs(pct):.1f}%" if pct < 0 else "flat")
+
+    # 1. the Charts headline: net sales against the week before
+    try:
+        wk = _week_totals()
+        if len(wk) >= 2:
+            cur, prev = wk.iloc[-1], wk.iloc[-2]
+            if PARTIAL_WEEK:
+                d = (cur.net_pd / prev.net_pd - 1) * 100
+                txt = (f"Net sales ${cur.net_pd:,.0f} a day with {PARTIAL_DAYS} of 7 days in, "
+                       f"{_dir(d)} {_vs}")
+            else:
+                d = (cur.net / prev.net - 1) * 100
+                txt = f"Net sales ${cur.net:,.0f}, {_dir(d)} {_vs}"
+            if pd.notna(d):
+                out.append(dict(tone="info", tag="Week so far" if PARTIAL_WEEK else "This week",
+                                text=txt, gate="Charts", target="charts"))
+    except Exception:
+        pass
+
+    # 2. Insights: the first control-limit / run-rule alert, if there is one
+    done_weeks = weeks.iloc[:-1] if PARTIAL_WEEK else weeks
+    try:
+        alerts = _category_alerts(done_weeks)
+        if alerts:
+            sev, cat, msg = alerts[0]
+            more = f" (+{len(alerts) - 1} more)" if len(alerts) > 1 else ""
+            out.append(dict(tone=sev, text=f"{cat}: {str(msg).split(' Model:')[0]}{more}",
+                            gate="Insights", target="insights"))
+    except Exception:
+        pass
+
+    # 3. the top TL;DR lines (dash_insights), in the order Insights lists them
+    try:
+        if table_exists("dash_insights"):
+            ins = q("SELECT * FROM dash_insights")
+            if not ins.empty and "headline" in ins.columns:
+                want = set(int(k) for k in keys)
+                if len(keys) == len(STORES):
+                    want.add(0)
+                ins = ins[ins.store_key.isin(want)].copy()
+                ins["_rank"] = ins.severity.map({"bad": 0, "warn": 1, "ok": 2, "info": 3}).fillna(4)
+                ins["_store_rank"] = (ins.store_key != 0).astype(int)
+                ins = ins.sort_values(["_rank", "_store_rank", "magnitude"],
+                                      ascending=[True, True, False])
+                for r in ins.head(2).itertuples(index=False):
+                    slug = str(r.section) if str(r.section) in _NAV_BY_SLUG else "insights"
+                    who = "" if int(r.store_key) == 0 else f"{ui.store_code(r.store)}: "
+                    out.append(dict(
+                        tone=r.severity if r.severity in ("bad", "warn", "ok", "info") else "info",
+                        tag={"question": "Question", "suggestion": "Suggestion"}.get(r.kind),
+                        text=who + str(r.headline), gate=_NAV_BY_SLUG[slug], target=slug))
+    except Exception:
+        pass
+
+    # 4. the takeover on the calendar for the latest day of data
+    try:
+        _day = pd.Timestamp(meta.last_txn).normalize()
+        for tk in TAKEOVERS:
+            t0, t1 = pd.Timestamp(tk["start"]), pd.Timestamp(tk["end"])
+            if t0 <= _day <= t1:
+                out.append(dict(tone="info", tag="On now",
+                                text=f"{tk['name']} takeover, {t0:%b} {t0.day} to {t1:%b} {t1.day}",
+                                gate="Takeovers", target="takeovers"))
+                break
+    except Exception:
+        pass
+
+    # 5. the category that moved most week over week on the Insights scorecard
+    try:
+        if len(done_weeks) > 1:
+            sc = _scorecard_frame(done_weeks)
+            sc = sc[pd.to_numeric(sc.get("d100"), errors="coerce").notna()]
+            if not sc.empty:
+                r = sc.loc[sc.d100.abs().idxmax()]
+                out.append(dict(tone="info", tag="Biggest mover",
+                                text=f"{r.category}: $ per 100 baskets {_dir(float(r.d100))} {_vs}",
+                                gate="Insights", target="insights"))
+    except Exception:
+        pass
+    return out[:5]
+
+
+def _hero() -> None:
+    _lw = weeks.iloc[-1]
+    _d0 = pd.Timestamp.fromisocalendar(int(_lw.iso_year), int(_lw.iso_week), 1)
+    _d1 = min(_d0 + pd.Timedelta(days=6), pd.Timestamp(meta.last_txn).normalize())
+    _span = (f"{_d0.day}\u2013{_d1.day} {_d1:%b}" if _d0.month == _d1.month
+             else f"{_d0.day} {_d0:%b}\u2013{_d1.day} {_d1:%b}")
+    _wk_txt = f"W{int(_lw.iso_week):02d} \u00b7 {_span}"
+    if PARTIAL_WEEK:
+        _wk_txt += f" ({PARTIAL_DAYS} of 7 days)"
+    # The departures board belongs to the Overview. Every other group gets the
+    # slim masthead alone, so its data starts near the top of the page.
+    _overview = _grp == _GROUP_NAMES[0]
+    items = []
+    if _overview:
+        try:
+            _bk = (tuple(keys), str(WIN_START), str(WIN_END), str(meta.built_at))
+            _memo = st.session_state.get("_cb_board_memo")
+            if not _memo or _memo[0] != _bk:
+                _memo = (_bk, _board_items())
+                st.session_state["_cb_board_memo"] = _memo
+            items = _memo[1]
+        except Exception:
+            items = []
+    ui.masthead(
+        stores=list(STORES.values()), selected=[STORES[k] for k in keys],
+        facts=[("Week in view", _wk_txt),
+               ("Window", f"{n_wk} of {len(weeks)} weeks"),
+               ("Data through", ui.fmt_day(meta.last_txn))],
+        attached=bool(items), compact=not _overview)
+    if items:
+        ui.board(items, on_pick=go_to)
+
+
+with _HERO:
+    _hero()
+
+# ---- the two rows of navigation ------------------------------------------
+with st.container(key="cb_nav"):
+    st.pills("Area", _GROUP_NAMES, key="nav_group", label_visibility="collapsed")
+    if len(_GROUP_SECTIONS[_grp]) > 1:
+        st.pills("Section", _GROUP_SECTIONS[_grp], key=_skey,
+                 label_visibility="collapsed")
+
+st.session_state["_group_last"] = _grp
+st.session_state["_sec_last_" + _grp] = _sec
+st.session_state["section"] = _sec          # plain value, kept for anything that reads it
 if st.query_params.get("tab") != _NAV_SLUG[_sec]:
     st.query_params["tab"] = _NAV_SLUG[_sec]
 st.session_state["_tab_written"] = _NAV_SLUG[_sec]
 
 with st.spinner(f"Loading {_sec}…"):
     _NAV_FN[_sec]()
+
+ui.footer([f"Data through {ui.fmt_day(meta.last_txn, year=True)}",
+           f"{int(meta.n_baskets):,} baskets",
+           f"Built {str(meta.built_at)[:16]}"])

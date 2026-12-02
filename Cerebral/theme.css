@@ -1,13 +1,13 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
 /* ==========================================================================
-   Cerebral — stylesheet
+   Cerebral - stylesheet ("Departures" identity)
    ==========================================================================
 
    Everything visual lives here. Edit freely and reload the page.
 
-   The :root block below is the single source of truth for colour: theme.py
-   parses these variables and hands them to Plotly, so changing --accent here
+   The :root block below is the single source of truth for colour: charts.py and
+   cerebral_public.py parse these variables and hand them to Plotly, so changing --accent here
    restyles both the page chrome and the charts.
 
    IMPORTANT — the block below is machine-read.
@@ -17,8 +17,10 @@
    The block must also contain no nested braces. One custom property per
    line; trailing end-of-line remarks are fine. Keep these names — Python
    reads them:
-       accent, accent-soft, warn, muted, bad, tint-band,
-       series-1..9, cat-<category>
+       accent, accent-soft, warn, muted, bad, good, ink, body, rule,
+       tint-band, series-1..9, cat-<category>,
+       brand, brand-deep, paper, card, night, sky, dusk,
+       font-display, font-body, font-mono
    Anything else here is CSS-only and safe to rename.
 
    NOTE for humans: never write comment open or close markers inside a CSS
@@ -33,100 +35,115 @@
    ========================================================================== */
 
 :root {
-  /* Chart and accent colours. Read by theme.py for Plotly. */
-  --accent:        #0E7C66;   /* primary — bars, lines, positive states     */
-  --accent-soft:   #6FA697;   /* secondary series                           */
-  --warn:          #B4632B;   /* third series, cautionary states            */
-  --bad:           #B33218;   /* breaches, negative alerts                  */
-  --ink:           #241812;   /* headings, emphasised text                  */
-  --body:          #4A3B34;   /* explanatory paragraphs                     */
-  --muted:         #8A7A70;   /* captions, secondary lines, labels          */
-  --rule:          #CFC3B4;   /* hairlines, dotted underlines               */
+  /* ---- machine-read: charts.py and cerebral_public.py parse these ------ */
+  /* Data colours. --accent is the PRIMARY DATA colour and is deliberately
+     not the brand orange: orange-red on a chart reads as "bad". It is an
+     airmail blue, the deep end of the brand's sky halo. */
+  --accent:        #2B50AA;   /* primary data: bars, lines                  */
+  --accent-soft:   #8FA6DB;   /* secondary series, comparison periods       */
+  --warn:          #C4860C;   /* cautionary, projected (marigold)           */
+  --bad:           #8E1F2B;   /* oxblood: negative deltas, breaches         */
+  --good:          #1F7A4D;   /* positive deltas, good news                 */
+  --ink:           #1D1512;   /* headings, emphasised text                  */
+  --body:          #3D312B;   /* paragraphs                                 */
+  --muted:         #74655A;   /* captions, labels: 5.2:1 on paper, keep AA  */
+  --rule:          #D9CDB8;   /* hairlines, chart grid, dotted underlines   */
 
-  /* Multi-series chart palette. Ordered by how well they separate — the
-     first four carry most charts, so they are the most distinct.
-     Deliberately unchanged from the previous theme: these were picked for
-     separation, and re-colouring them would mean re-learning every chart. */
-  --series-1:      #2F6F4F;   /* green   */
-  --series-2:      #B4632B;   /* rust    */
-  --series-3:      #3B6E8F;   /* blue    */
-  --series-4:      #8A5A9E;   /* violet  */
-  --series-5:      #A8913C;   /* ochre   */
-  --series-6:      #6E7F8D;   /* slate   */
-  --series-7:      #9E3B32;   /* red     */
-  --series-8:      #4C8C7A;   /* teal    */
-  --series-9:      #7A6A55;   /* taupe   */
+  /* Brand: Barricade palette. Chrome only, never a data fill. */
+  --brand:         #FA3200;   /* active nav, rules, focus                   */
+  --brand-deep:    #EE3923;
+  --paper:         #FBF6EA;   /* page background                            */
+  --card:          #FFFDF7;   /* card and panel surface                     */
+  --night:         #15110F;   /* masthead and sidebar                       */
+  --sky:           #A9B8F2;   /* lavender-blue halo                         */
+  --dusk:          #F6A6B4;   /* pink dome                                  */
 
-  /* Category colours, fixed by name. Plotly otherwise assigns colour by
-     order of appearance, so changing the store filter reorders categories
-     and silently reassigns every colour — the same category appears green
-     in one view and rust in the next. Bound by name, they never move.     */
-  --cat-flower:      #2F6F4F;
-  --cat-pre-roll:    #B4632B;
-  --cat-vape:        #3B6E8F;
-  --cat-edible:      #8A5A9E;
-  --cat-concentrate: #A8913C;
-  --cat-accessory:   #6E7F8D;
-  --cat-cbd:         #4C8C7A;
-  --cat-tincture:    #9E3B32;
-  --cat-topical:     #7A6A55;
+  /* Multi-series chart palette, ordered by separation. Chosen by the charts
+     work (see dev/handoff/charts.md): every colour holds 3:1 on the card
+     surface and neighbours stay apart for colour-blind readers. */
+  --series-1:      #2B50AA;   /* airmail blue */
+  --series-2:      #C4860C;   /* marigold     */
+  --series-3:      #128A6E;   /* teal         */
+  --series-4:      #4E90D6;   /* sky          */
+  --series-5:      #B4478C;   /* berry        */
+  --series-6:      #7A8B2E;   /* olive        */
+  --series-7:      #7B55C7;   /* violet       */
+  --series-8:      #D8728C;   /* rose         */
+  --series-9:      #9C5A1E;   /* copper       */
+
+  /* Category colours, fixed by name so a category never changes colour when
+     the store filter reorders the data. */
+  --cat-flower:      #128A6E;
+  --cat-pre-roll:    #C4860C;
+  --cat-vape:        #2B50AA;
+  --cat-edible:      #B4478C;
+  --cat-concentrate: #4E90D6;
+  --cat-accessory:   #9C5A1E;
+  --cat-cbd:         #7B55C7;
+  --cat-tincture:    #D8728C;
+  --cat-topical:     #7A8B2E;
 
   /* Surfaces */
-  --tint:          rgba(14, 124, 102, .07);  /* how-to callout background   */
-  --tint-band:     rgba(14, 124, 102, .11);  /* control-limit band fill     */
-  --alert-bg:      rgba(30, 41, 37, .04);
-
-  /* Layout */
-  --max-width:     1500px;
-  --pad-top:       3.8rem;   /* clears the fixed header strip */
-
-  /* --- everything below is CSS-only: not read by Python ------------------ */
-
-  /* White ground. Cards are white with a hairline and soft shadow; recessed
-     areas get the faintest green-grey so colour coding pops. */
-  --ground:        #FFFFFF;   /* page                                       */
-  --surface:       #FFFFFF;   /* raised cards                               */
-  --surface-2:     #F3F6F4;   /* recessed wells, table headers              */
-  --hairline:      rgba(30, 41, 37, .14);
-  --hairline-soft: rgba(30, 41, 37, .07);
-
-  /* Aqua is the interaction signal ONLY — focus, hover, active tab. It is
-     never a data fill: at full saturation it is unreadable on cream and
-     would out-shout every series colour on the page. */
-  --signal:        #00FFD4;
-  --signal-ink:    #067A66;
-  --signal-glow:   rgba(0, 255, 212, .28);
-  --signal-wash:   rgba(0, 255, 212, .10);
-
-  /* Neutral elevation — clean on white. */
-  --lift-1: 0 1px 2px rgba(24, 34, 30, .06), 0 1px 1px rgba(24, 34, 30, .05);
-  --lift-2: 0 2px 4px rgba(24, 34, 30, .07), 0 4px 10px rgba(24, 34, 30, .06);
-  --lift-3: 0 4px 8px rgba(24, 34, 30, .08), 0 12px 26px rgba(24, 34, 30, .09);
-  --lift-4: 0 8px 16px rgba(24, 34, 30, .10), 0 24px 48px rgba(24, 34, 30, .11);
+  --tint:          #FFFDF7;                  /* inline cards built in Python (same as --card) */
+  --tint-band:     rgba(43, 80, 170, .10);   /* control-limit band fill     */
+  --alert-bg:      rgba(29, 21, 18, .04);
 
   /* Type */
-  --font-display: 'Bricolage Grotesque', 'Inter', system-ui, sans-serif;
-  --font-body:    'Inter', system-ui, -apple-system, sans-serif;
-  --font-data:    'IBM Plex Mono', ui-monospace, 'SF Mono', monospace;
+  --font-display: 'Orpheus Pro', 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-body:    'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono:    'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-data:    'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  /* Motion. Short by design — Streamlit re-runs the whole script on every
-     widget change, so any entrance animation replays each time you move a
-     slider. Anything longer than ~400ms stops reading as polish and starts
-     reading as lag. */
+  /* Layout */
+  --max-width:     1440px;
+  --pad-top:       2.5rem;   /* clears the fixed header strip */
+
+  /* ---- everything below is CSS-only: not read by Python ---------------- */
+
+  --ground:        #FBF6EA;   /* same as --paper; older name, still used    */
+  --surface:       #FFFDF7;   /* same as --card                             */
+  --surface-2:     #F3ECDB;   /* recessed wells, table headers              */
+  --hairline:      rgba(29, 21, 18, .16);
+  --hairline-soft: rgba(29, 21, 18, .08);
+
+  /* On the night surfaces (sidebar). */
+  --night-2:       #241C19;   /* wells on night                             */
+  --night-line:    rgba(251, 246, 234, .14);
+  --on-night:      #FBF6EA;
+  --on-night-dim:  #B9AC9C;   /* 8:1 on night                               */
+
+  /* Interaction signal: brand orange, used for focus, hover and "you are
+     here". Older rules refer to it as --signal. */
+  --signal:        #FA3200;
+  --signal-ink:    #B8300F;   /* orange dark enough for text on paper (5.4:1) */
+  --signal-glow:   rgba(250, 50, 0, .22);
+  --signal-wash:   rgba(250, 50, 0, .07);
+
+  /* Elevation: warm shadows, so cards sit ON the paper instead of floating
+     over it in grey. */
+  --lift-1: 0 1px 0 rgba(61, 40, 20, .05), 0 1px 3px rgba(61, 40, 20, .06);
+  --lift-2: 0 2px 4px rgba(61, 40, 20, .07), 0 6px 14px rgba(61, 40, 20, .07);
+  --lift-3: 0 4px 8px rgba(61, 40, 20, .08), 0 14px 30px rgba(61, 40, 20, .11);
+  --lift-4: 0 8px 16px rgba(61, 40, 20, .12), 0 26px 52px rgba(61, 40, 20, .16);
+
+  /* Motion. Short by design: Streamlit re-runs the whole script on every
+     widget change, so anything longer than ~450ms reads as lag. */
   --ease:      cubic-bezier(.22, .61, .36, 1);
   --ease-out:  cubic-bezier(.16, 1, .3, 1);
   --dur-fast:  120ms;
   --dur:       200ms;
-  --dur-enter: 260ms;
+  --dur-enter: 420ms;
   --radius:    10px;
-  --radius-sm: 7px;
-  --radius-lg: 14px;
+  --radius-sm: 6px;
+  --radius-lg: 16px;
 
-  /* Type scale (rem). One place to tune every heading and label size. */
-  --fs-h1:      2.2rem;
-  --fs-h2:      1.5rem;
-  --fs-h3:      1.2rem;
-  --fs-h4:      1.02rem;
+  /* Type scale (rem). The display face is a light-weight serif, so headings
+     run larger than a sans would at the same rank. */
+  --fs-h1:      3.2rem;
+  --fs-h2:      2.5rem;
+  --fs-h3:      2.1rem;
+  --fs-h4:      1.8rem;    /* section headings: the rank the app uses most */
+  --fs-h5:      1.42rem;   /* chart and table titles (Instrument Serif runs small and narrow) */
   --fs-body:    .94rem;
   --fs-small:   .84rem;
   --fs-micro:   .72rem;
@@ -138,17 +155,18 @@
   --space-4:    1.6rem;
   --space-5:    2.4rem;
 
-  /* Chrome */
   --rail-width: 17.5rem;
-  --nav-tray:   #EEF2EF;   /* background of the tab strip                   */
+  --nav-tray:   transparent;
 }
 
 /* ==========================================================================
    1. PAGE
-   Base ground, page padding, and the Streamlit chrome we hide: the Deploy
-   button, the three-dot menu and the footer all read as "unfinished
-   prototype" to someone opening a shared link. config.toml also sets
-   toolbarMode to minimal; these rules are the belt to that pair of braces.
+   Cream paper, a soft sky at the very top that scrolls away with the page,
+   and a fine grain over the paper so it reads as printed stock. Cards are
+   opaque, so the grain never sits behind a number.
+   The Streamlit chrome we hide (Deploy, the three-dot menu, the footer)
+   reads as "unfinished prototype" on a shared link; config.toml also sets
+   toolbarMode to minimal.
    ========================================================================== */
 
 .block-container,
@@ -158,18 +176,37 @@
   max-width: var(--max-width);
 }
 
+.stApp,
 [data-testid="stAppViewContainer"] {
-  background: var(--ground);
+  background-color: var(--paper);
 }
 
-/* The header strip stays (the sidebar re-open button lives in it) but it
-   is opaque and slim. Opaque on purpose: a blurred translucent header smears
-   charts behind it on every redraw. */
+/* The sky: a pink dome under a lavender halo, top right, 420px tall at most.
+   It is painted on the scrolling element with attachment "local", so it
+   leaves the screen as soon as you scroll into the data. */
+[data-testid="stMain"] {
+  background-color: var(--paper);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .30 0 0 0 0 .20 0 0 0 0 .12 0 0 0 .10 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 30% 250px at 80% -90px, rgba(246, 166, 180, .58), rgba(246, 166, 180, 0) 74%),
+    radial-gradient(ellipse 66% 430px at 80% -130px, rgba(169, 184, 242, .62), rgba(169, 184, 242, 0) 74%),
+    radial-gradient(ellipse 46% 300px at 6% -150px, rgba(169, 184, 242, .34), rgba(169, 184, 242, 0) 72%);
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  background-attachment: local;
+}
+
+/* The header strip stays (the sidebar re-open button lives in it) but it is
+   see-through, so the sky is not cut by a band of flat colour. No blur: a
+   blurred header smears charts behind it on every redraw. */
 [data-testid="stHeader"] {
-  background: var(--ground);
+  background: transparent;
   height: 2.6rem;
   border-bottom: 0;
+  pointer-events: none;
 }
+
+[data-testid="stHeader"] button,
+[data-testid="stHeader"] a { pointer-events: auto; }
 
 [data-testid="stToolbarActions"],
 [data-testid="stAppDeployButton"],
@@ -182,7 +219,6 @@ footer,
   display: none !important;
 }
 
-/* Make the re-open-sidebar button look like part of the rail. */
 [data-testid="stExpandSidebarButton"],
 [data-testid="stSidebarCollapseButton"] button {
   border-radius: var(--radius-sm);
@@ -191,7 +227,7 @@ footer,
 
 [data-testid="stExpandSidebarButton"]:hover,
 [data-testid="stSidebarCollapseButton"] button:hover {
-  background: var(--signal-wash);
+  background: var(--signal-glow);
 }
 
 body, .stMarkdown, [data-testid="stAppViewContainer"] {
@@ -203,79 +239,104 @@ body, .stMarkdown, [data-testid="stAppViewContainer"] {
   text-rendering: optimizeLegibility;
 }
 
-/* Body copy: comfortable measure so paragraphs never run edge to edge. */
 [data-testid="stMarkdownContainer"] p {
   line-height: 1.58;
 }
 
-[data-testid="stMarkdownContainer"] a {
-  color: var(--accent);
-  text-decoration-color: rgba(14, 124, 102, .35);
-  text-underline-offset: 2px;
-  transition: text-decoration-color var(--dur) var(--ease);
+/* Paragraphs of prose keep a readable measure even on a very wide screen.
+   Only direct paragraphs of a markdown block: text inside cards, tables and
+   components is left alone. */
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] > p {
+  max-width: 96ch;
 }
 
-[data-testid="stMarkdownContainer"] a:hover { text-decoration-color: var(--accent); }
+/* Links: ink text on an orange underline. The underline carries the brand,
+   the text keeps full contrast. Shell components (class names starting cb-)
+   style their own links. */
+[data-testid="stMarkdownContainer"] a:not([class*="cb-"]):not([class*="cb-"] *) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--brand);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  transition: color var(--dur) var(--ease), text-decoration-thickness var(--dur) var(--ease);
+}
 
-::selection { background: var(--signal-glow); color: var(--ink); }
+[data-testid="stMarkdownContainer"] a:not([class*="cb-"]):not([class*="cb-"] *):hover {
+  color: var(--signal-ink);
+  text-decoration-thickness: 2.5px;
+}
+
+::selection { background: var(--sky); color: var(--ink); }
 
 /* ==========================================================================
    2. TYPOGRAPHY
-   Scale: h1 2.2 / h2 1.5 / h3 1.2 / h4 1.02 / body .94 / small .84 / micro
-   .72 rem. Headings use the display face with tight tracking; everything
-   else is the body face. Spacing comes from the --space ladder: more room
-   above a heading than below, so it reads as belonging to what follows.
+   Three voices. Headings speak in the brand's italic serif (Orpheus Pro if
+   the machine has it, Instrument Serif from Google Fonts otherwise). Running
+   text is Inter. Every number is IBM Plex Mono with tabular figures.
+   Scale: h1 3.2 / h2 2.5 / h3 2.1 / h4 1.8 / h5 1.42 / body .94 / small
+   .84 / micro .72 rem. In this app h4 is a section heading and h5 is the
+   title over a chart or table, so those two do most of the talking. The serif only comes in one weight, so headings are set at 400
+   and get their rank from size, never from bold.
+   Headings inside shell components (class names starting cb-) are excluded.
    ========================================================================== */
 
-h1, h2, h3, h4, h5,
-[data-testid="stHeading"] h1,
-[data-testid="stHeading"] h2,
-[data-testid="stHeading"] h3,
-[data-testid="stHeading"] h4,
-[data-testid="stHeading"] h5 {
+[data-testid="stHeading"] :is(h1, h2, h3, h4, h5),
+[data-testid="stMarkdownContainer"] :is(h1, h2, h3, h4, h5):not([class*="cb-"]):not([class*="cb-"] *) {
   font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
   color: var(--ink);
-  font-weight: 600;
-  letter-spacing: -0.021em;
-  line-height: 1.2;
+  letter-spacing: -0.012em;
+  line-height: 1.12;
+  text-wrap: balance;
 }
 
-h1, [data-testid="stHeading"] h1 {
+[data-testid="stHeading"] h1,
+[data-testid="stMarkdownContainer"] h1:not([class*="cb-"]):not([class*="cb-"] *) {
   font-size: var(--fs-h1);
-  font-weight: 700;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
   margin-bottom: .1rem;
 }
 
-/* The wordmark gets one flourish and nothing else does. */
-.stApp h1:first-of-type:not(.holo-title) {
-  background: linear-gradient(103deg, var(--ink) 22%, var(--signal-ink) 78%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-[data-testid="stHeading"] h2 {
+[data-testid="stHeading"] h2,
+[data-testid="stMarkdownContainer"] h2:not([class*="cb-"]):not([class*="cb-"] *) {
   font-size: var(--fs-h2);
   padding: var(--space-3) 0 var(--space-1);
 }
 
-[data-testid="stHeading"] h3 {
+[data-testid="stHeading"] h3,
+[data-testid="stMarkdownContainer"] h3:not([class*="cb-"]):not([class*="cb-"] *) {
   font-size: var(--fs-h3);
   padding: var(--space-2) 0 var(--space-1);
 }
 
 [data-testid="stHeading"] h4,
-h4 {
+[data-testid="stMarkdownContainer"] h4:not([class*="cb-"]):not([class*="cb-"] *) {
   font-size: var(--fs-h4);
   padding: var(--space-2) 0 .2rem;
   margin-top: 0;
 }
 
-h5, [data-testid="stHeading"] h5 {
+[data-testid="stHeading"] h5,
+[data-testid="stMarkdownContainer"] h5:not([class*="cb-"]):not([class*="cb-"] *) {
+  font-size: var(--fs-h5);
+  letter-spacing: -.004em;
+  line-height: 1.18;
+  padding: var(--space-1) 0 .15rem;
+}
+
+/* The smallest rank stays in the body face: an italic serif at text size is
+   harder to scan than it is worth. */
+[data-testid="stHeading"] h6,
+[data-testid="stMarkdownContainer"] h6:not([class*="cb-"]):not([class*="cb-"] *) {
+  font-family: var(--font-body);
+  font-style: normal;
   font-size: var(--fs-body);
-  color: var(--body);
-  letter-spacing: -.01em;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -.005em;
 }
 
 /* Captions: sentence case in the body face. Quiet, but readable. */
@@ -286,33 +347,44 @@ h5, [data-testid="stHeading"] h5 {
   letter-spacing: 0;
   text-transform: none;
   color: var(--muted);
+  opacity: 1;   /* Streamlit fades captions; --muted is already the quiet tone */
   line-height: 1.45;
 }
 
-hr, [data-testid="stDivider"] hr {
+/* Dividers are a ticket perforation: a dashed line, not a grey rule. */
+hr:not([class*="cb-"]),
+[data-testid="stDivider"] hr {
   border: none;
-  height: 1px;
-  background: linear-gradient(90deg, var(--hairline), var(--hairline-soft) 72%, transparent);
+  height: 0;
+  border-top: 1.5px dashed var(--rule);
+  background: none;
   margin: var(--space-4) 0 var(--space-3);
 }
 
 code, [data-testid="stMarkdownContainer"] code {
-  font-family: var(--font-data);
+  font-family: var(--font-mono);
   font-size: .85em;
-  border-radius: 5px;
+  border-radius: 4px;
 }
 
 /* ==========================================================================
    3. MOTION
-   One system. 120ms for press feedback, 200ms for hover and colour, 260ms
-   for things that appear. Streamlit re-runs the script on every widget
-   change, so entrances are attached only to things that MOUNT or become
-   visible (a tab panel being shown, a popover opening). Elements that merely
-   update in place keep their DOM node and do not replay anything.
+   One arrival per page load, then stillness. Headline cards rise in a short
+   stagger, charts and tables follow with a fade. Hover answers the pointer.
+   120ms for press feedback, 200ms for hover and colour, 420ms for arrivals.
+
+   Two rules that keep Streamlit working:
+   - Entrances are attached to leaf elements only (a metric card, a chart
+     frame), never to a wrapper that can hold a select box, and they fill
+     "backwards" so no transform is left behind when they finish. A transform
+     on an ancestor of an open menu breaks the menu's position (see the note
+     in section 10).
+   - Streamlit keeps a DOM node when an element merely updates, so these play
+     when something mounts and not on every slider move.
    ========================================================================== */
 
 @keyframes rise {
-  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
   to   { opacity: 1; transform: none; }
 }
 
@@ -321,15 +393,33 @@ code, [data-testid="stMarkdownContainer"] code {
   to   { opacity: 1; }
 }
 
-/* A tab panel fades and settles each time it is shown. Hidden panels are
-   display:none, so the animation restarts on every tab change and only then. */
-[data-testid="stTabPanel"] {
-  animation: rise var(--dur-enter) var(--ease-out) both;
-}
+@media (prefers-reduced-motion: no-preference) {
+  [data-testid="stMetric"],
+  .howto,
+  .alert {
+    animation: rise var(--dur-enter) var(--ease-out) backwards;
+  }
 
-/* First paint of the whole page. Plays once per page load. */
-[data-testid="stMainBlockContainer"] {
-  animation: fade var(--dur-enter) var(--ease) both;
+  /* Cards in a row arrive left to right. */
+  [data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] { animation-delay: 60ms; }
+  [data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] { animation-delay: 120ms; }
+  [data-testid="stColumn"]:nth-child(4) [data-testid="stMetric"] { animation-delay: 180ms; }
+  [data-testid="stColumn"]:nth-child(5) [data-testid="stMetric"] { animation-delay: 240ms; }
+  [data-testid="stColumn"]:nth-child(n+6) [data-testid="stMetric"] { animation-delay: 300ms; }
+
+  /* Charts, tables and expanders fade only. Expanders and tab panels can
+     hold select boxes, so they must never carry a transform. */
+  .stPlotlyChart,
+  [data-testid="stPlotlyChart"],
+  [data-testid="stDataFrame"],
+  [data-testid="stTable"],
+  [data-testid="stExpander"],
+  [data-testid="stTabPanel"] {
+    animation: fade var(--dur-enter) var(--ease) backwards;
+  }
+
+  .stPlotlyChart,
+  [data-testid="stPlotlyChart"] { animation-delay: 120ms; }
 }
 
 /* Streamlit dims stale elements while a rerun is in flight. Ease it. */
@@ -338,16 +428,38 @@ code, [data-testid="stMarkdownContainer"] code {
 }
 
 /* ==========================================================================
-   4. SIDEBAR - the app rail
-   A recessed column with a hairline edge, a brand mark on top, and small
-   quiet labels so the controls read as a toolbar, not a form.
+   4. SIDEBAR - the night rail
+   The one dark surface besides the masthead: the filters live "airside",
+   on the brand's black page, and the data lives on paper. Streamlit draws
+   the widgets here from the [theme.sidebar] block in config.toml (cream
+   text, dark wells); this section re-points the colour tokens so every rule
+   further down (buttons, chips, captions, hairlines) adapts by itself.
    ========================================================================== */
 
 [data-testid="stSidebar"] {
-  background: #F6F8F7;
-  border-right: 1px solid var(--hairline-soft);
-  min-width: 15rem;
-  transition: box-shadow var(--dur) var(--ease);
+  --ink:           #FBF6EA;
+  --body:          #E6DCCB;
+  --muted:         #B9AC9C;
+  --rule:          rgba(251, 246, 234, .22);
+  --surface:       #241C19;
+  --card:          #241C19;
+  --surface-2:     #2E2420;
+  --ground:        #15110F;
+  --hairline:      rgba(251, 246, 234, .18);
+  --hairline-soft: rgba(251, 246, 234, .10);
+  --tint:          rgba(251, 246, 234, .06);
+  --signal-ink:    #FF7A52;   /* orange light enough for text on night */
+  --signal-wash:   rgba(250, 50, 0, .16);
+  --lift-1:        none;
+  --lift-2:        0 2px 10px rgba(0, 0, 0, .35);
+
+  background-color: var(--night);
+  background-image:
+    radial-gradient(ellipse 120% 220px at 50% -90px, rgba(169, 184, 242, .20), rgba(169, 184, 242, 0) 70%),
+    radial-gradient(ellipse 90% 200px at 30% 108%, rgba(250, 50, 0, .16), rgba(250, 50, 0, 0) 70%);
+  background-repeat: no-repeat;
+  border-right: 0;
+  color: var(--body);
 }
 
 [data-testid="stSidebarContent"] {
@@ -358,57 +470,67 @@ code, [data-testid="stMarkdownContainer"] code {
   padding: .4rem 1.2rem 1.2rem;
 }
 
-/* Brand mark: the sidebar title with a small accent chip in front of it. */
-[data-testid="stSidebar"] h3 {
-  display: flex;
-  align-items: center;
-  gap: .55rem;
-  font-size: 1.28rem;
-  letter-spacing: -.03em;
-  padding: .1rem 0 var(--space-2);
-  margin-bottom: var(--space-2);
-  border-bottom: 1px solid var(--hairline-soft);
-}
-
-[data-testid="stSidebar"] h3::before {
-  content: "";
-  flex: none;
-  width: .7rem;
-  height: .7rem;
-  border-radius: 3px;
-  background: linear-gradient(135deg, var(--accent), var(--signal));
-  box-shadow: 0 0 0 3px var(--signal-wash);
+/* Wordmark: the sidebar title, in the display italic. */
+[data-testid="stSidebar"] [data-testid="stHeading"] :is(h1, h2, h3),
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] :is(h1, h2, h3):not([class*="cb-"]):not([class*="cb-"] *) {
+  font-size: 2.1rem;
+  line-height: 1;
+  color: var(--ink);
+  padding: .1rem 0 var(--space-1);
+  margin-bottom: 0;
 }
 
 [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {
+  font-family: var(--font-mono);
   font-size: var(--fs-micro);
-  font-weight: 600;
-  letter-spacing: .02em;
+  font-weight: 500;
+  letter-spacing: .04em;
   color: var(--muted);
 }
 
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {
   font-size: var(--fs-micro);
   line-height: 1.5;
+  color: var(--muted);
 }
+
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p:not([class*="cb-"]) { color: var(--body); }
 
 [data-testid="stSidebar"] hr,
 [data-testid="stSidebar"] [data-testid="stDivider"] hr {
   margin: var(--space-3) 0;
 }
 
-/* "Data as of" line and the refresh button at the foot of the rail. */
-[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p strong {
-  font-family: var(--font-display);
-  font-size: .95rem;
-  letter-spacing: -.01em;
+/* "Data as of" line. */
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p:not([class*="cb-"]) strong {
+  font-family: var(--font-mono);
+  font-size: .86rem;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--ink);
 }
+
+/* Help icons and the clear / open arrows inside widgets. */
+[data-testid="stSidebar"] [data-testid="stTooltipIcon"] svg,
+[data-testid="stSidebar"] [data-testid="stTooltipHoverTarget"] svg { stroke: var(--muted); color: var(--muted); }
 
 [data-testid="stSidebar"] [data-testid="stButton"] button,
 [data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] {
   width: 100%;
   justify-content: center;
+}
+
+[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] {
+  background: transparent;
+  border-color: var(--hairline);
+  color: var(--ink);
+}
+
+[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"]:hover {
+  background: var(--signal-wash);
+  border-color: var(--brand);
+  color: var(--ink);
 }
 
 [data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] [data-testid="stIconMaterial"] {
@@ -425,10 +547,13 @@ code, [data-testid="stMarkdownContainer"] code {
 
 [data-testid="stSidebarResizeHandle"]:hover { background: var(--signal-glow); }
 
+[data-testid="stSidebar"] ::-webkit-scrollbar-thumb { border-color: var(--night); background: rgba(251, 246, 234, .25); }
+
 /* ==========================================================================
    5. CARDS AND CONTAINERS
-   One card recipe: white, hairline, soft shadow, 10px corners. It is applied
-   to metrics, charts, tables, expanders and alerts individually.
+   One card recipe: warm white on the cream, a hairline, a warm shadow, 10px
+   corners. It is applied to metrics, charts, tables, expanders and alerts
+   individually.
    ========================================================================== */
 
 /* Note: the app does not use st.container(border=True), and Streamlit draws
@@ -437,18 +562,19 @@ code, [data-testid="stMarkdownContainer"] code {
    An earlier version had one and it put shadows on every fragment. If a
    bordered container is added later, give it its own wrapper in Python. */
 
-/* --- metrics: the departures board ---------------------------------------
-   The one place this dashboard spends its boldness. Tiers are First,
-   Business and Economy; the loyalty programme issues boarding passes. So
-   the headline numbers are set like a departures board: mono, tabular,
-   tight. The tabular figures are not decoration, they make columns of
-   numbers align, which is the single biggest legibility win on the page. */
+/* --- metrics: ticket stubs -------------------------------------------------
+   Every st.metric is a small ticket stub: the label is the printed field
+   name in mono capitals above a perforation, the value is the big mono
+   figure under it. Tabular figures are not decoration; they make columns of
+   numbers align, which is the single biggest legibility win on the page.
+   (The page's headline numbers are the shell's boarding passes; these are
+   the quieter everyday version.) */
 
 [data-testid="stMetric"] {
-  background: var(--surface);
+  background: var(--card);
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
-  padding: .85rem 1rem .8rem;
+  padding: .8rem 1rem .85rem;
   min-height: 6.6rem;   /* cards in one row stay the same height */
   box-shadow: var(--lift-1);
   position: relative;
@@ -463,46 +589,39 @@ code, [data-testid="stMarkdownContainer"] code {
 [data-testid="stElementContainer"]:has(> [data-testid="stMetric"]) { flex: 1 1 auto; }
 [data-testid="stElementContainer"] > [data-testid="stMetric"] { height: 100%; box-sizing: border-box; }
 
-/* Accent rule across the top, drawn on hover only. */
+/* Brand rule down the left edge, drawn on hover only. */
 [data-testid="stMetric"]::after {
   content: "";
   position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--signal), var(--accent));
-  transform: scaleX(0);
-  transform-origin: left;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--brand);
+  transform: scaleY(0);
+  transform-origin: top;
   transition: transform var(--dur) var(--ease-out);
 }
 
 [data-testid="stMetric"]:hover {
   box-shadow: var(--lift-3);
   transform: translateY(-2px);
-  border-color: rgba(14, 124, 102, .3);
+  border-color: rgba(29, 21, 18, .28);
 }
 
-[data-testid="stMetric"]:hover::after { transform: scaleX(1); }
-
-[data-testid="stMetricValue"] {
-  font-family: var(--font-data);
-  font-size: 1.62rem;
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -0.035em;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "zero" 1;
-  line-height: 1.15;
-}
+[data-testid="stMetric"]:hover::after { transform: scaleY(1); }
 
 [data-testid="stMetricLabel"] {
-  font-size: .69rem;
+  font-size: .68rem;
   text-transform: uppercase;
-  letter-spacing: .085em;
-  font-weight: 600;
+  letter-spacing: .07em;
+  font-weight: 500;
   color: var(--muted);
+  padding-bottom: .45rem;
+  margin-bottom: .5rem;
+  border-bottom: 1.5px dashed var(--rule);
+  width: 100%;
 }
 
-[data-testid="stMetricLabel"] p { font-family: var(--font-body); }
+[data-testid="stMetricLabel"] p { font-family: var(--font-mono); font-size: inherit; }
 
 /* Long labels wrap instead of ending in an ellipsis. */
 [data-testid="stMetricLabel"] p,
@@ -511,8 +630,19 @@ code, [data-testid="stMarkdownContainer"] code {
   text-overflow: clip;
 }
 
+[data-testid="stMetricValue"] {
+  font-family: var(--font-mono);
+  font-size: 1.7rem;
+  font-weight: 500;
+  color: var(--ink);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+  line-height: 1.15;
+}
+
 [data-testid="stMetricDelta"] {
-  font-family: var(--font-data);
+  font-family: var(--font-mono);
   font-size: .78rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -523,14 +653,17 @@ code, [data-testid="stMarkdownContainer"] code {
 [data-testid="stExpander"] {
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--card);
   box-shadow: var(--lift-1);
   overflow: hidden;
 }
 
+[data-testid="stExpander"] details { border: 0; }
+
 [data-testid="stExpander"] summary {
   font-family: var(--font-body);
   font-weight: 500;
+  color: var(--ink);
   padding: .7rem 1rem;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
@@ -540,55 +673,61 @@ code, [data-testid="stMarkdownContainer"] code {
   color: var(--ink);
 }
 
-/* The chevron turns rather than snaps. */
-[data-testid="stExpander"] summary [data-testid="stIconMaterial"] {
-  transition: transform var(--dur) var(--ease);
+[data-testid="stExpander"] summary:hover [data-testid="stIconMaterial"] { color: var(--brand); }
+
+[data-testid="stExpander"] details[open] > summary {
+  border-bottom: 1.5px dashed var(--rule);
 }
 
-[data-testid="stExpander"] details[open] > summary [data-testid="stIconMaterial"] {
-  transform: rotate(90deg);
+/* The chevron turns rather than snaps. */
+[data-testid="stExpander"] summary [data-testid="stIconMaterial"] {
+  transition: transform var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 [data-testid="stExpanderDetails"] {
-  animation: fade var(--dur) var(--ease) both;
+  animation: fade var(--dur) var(--ease) backwards;
 }
 
 /* ==========================================================================
-   6. TABS - the main navigation
-   17 tabs do not fit on one line, so the strip wraps into a tray of pills
-   instead of hiding half of them behind a scroll arrow. The active tab is a
-   raised white pill. On phones the tray goes back to a single scrolling row.
-   Streamlit 1.65 builds tabs with react-aria: tabs are data-testid=stTab
-   inside role=tablist, and the moving underline is a child of the active
-   tab, which we hide because the pill replaces it.
+   6. NAVIGATION - tabs and pills
+   st.tabs is the navigation INSIDE a section: plain words on a hairline,
+   the current one underlined in brand orange. st.pills is the navigation
+   BETWEEN sections: paper chips, the current one filled night-black with an
+   orange signal light. Both wrap onto as many rows as they need, at any
+   width, so nothing hides behind a scroll arrow.
+   Streamlit builds tabs with react-aria: tabs are data-testid=stTab inside
+   role=tablist, and the moving underline is a child of the active tab,
+   which we hide because the rule below replaces it.
    ========================================================================== */
 
 [data-testid="stTabs"] [role="tablist"] {
   flex-wrap: wrap;
-  gap: .2rem;
-  padding: .3rem;
-  background: var(--nav-tray);
-  border: 1px solid var(--hairline-soft);
-  border-radius: var(--radius-lg);
+  gap: 0 1.5rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
   overflow: visible;
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
 [data-testid="stTab"] {
   height: auto;
-  padding: .45rem .85rem;
-  border-radius: var(--radius-sm);
+  padding: .55rem 0 .6rem;
+  border-radius: 0;
   font-family: var(--font-body);
   font-weight: 500;
   color: var(--muted);
-  transition: color var(--dur) var(--ease),
-              background var(--dur) var(--ease),
-              box-shadow var(--dur) var(--ease);
+  background: transparent;
+  box-shadow: inset 0 -2px 0 transparent;
+  margin-bottom: -1px;
+  transition: color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
 [data-testid="stTab"] p,
 [data-testid="stTab"] [data-testid="stMarkdownContainer"] {
-  font-size: var(--fs-small);
+  font-size: .9rem;
   font-weight: inherit;
   color: inherit;
   white-space: nowrap;
@@ -596,51 +735,55 @@ code, [data-testid="stMarkdownContainer"] code {
 
 [data-testid="stTab"]:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, .7);
+  box-shadow: inset 0 -2px 0 var(--rule);
 }
 
 [data-testid="stTab"][aria-selected="true"] {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
-  background: var(--surface);
-  box-shadow: var(--lift-1), 0 0 0 1px var(--hairline-soft);
+  box-shadow: inset 0 -2.5px 0 var(--brand);
 }
 
-[data-testid="stTab"] .react-aria-SelectionIndicator { display: none; }
+[data-testid="stTab"] .react-aria-SelectionIndicator,
+[data-baseweb="tab-highlight"],
+[data-baseweb="tab-border"] { display: none; }
 
 /* Wrapping means nothing overflows, so the scroll arrows are never needed. */
 [data-testid="stTabsScrollLeft"],
 [data-testid="stTabsScrollRight"] { display: none; }
 
-/* --- section strip: st.pills, the primary navigation ---------------------
-   The strip is a role=radiogroup of buttons (data-variant=pills). It sits in
-   a tray, wraps onto a second line when it must, and the selected pill is a
-   solid accent with a lift, so you can always see where you are. The :has()
-   guard keeps this off any other button group the app may add. */
+/* --- st.pills and st.segmented_control -----------------------------------
+   A role=radiogroup (or group, for multi-select) of buttons. Written
+   against the button variant, so it holds for one strip or several stacked
+   rows of them. */
 
-[data-testid="stButtonGroup"]:has(button[data-variant="pills"]) [role="radiogroup"] {
+[data-testid="stButtonGroup"] [role="radiogroup"],
+[data-testid="stButtonGroup"] [role="group"] {
   display: flex;
   flex-wrap: wrap;
-  gap: .3rem;
-  padding: .35rem;
-  background: var(--nav-tray);
-  border: 1px solid var(--hairline-soft);
-  border-radius: var(--radius-lg);
+  gap: .4rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
 
 button[data-variant="pills"] {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
+  border: 1px solid var(--hairline);
+  background: var(--card);
+  color: var(--body);
   border-radius: 999px;
-  padding: .3rem .85rem;
+  padding: .32rem .9rem;
+  min-height: 2.1rem;
+  box-shadow: var(--lift-1);
   transition: color var(--dur) var(--ease),
               background var(--dur) var(--ease),
+              border-color var(--dur) var(--ease),
               box-shadow var(--dur) var(--ease),
-              transform var(--dur-fast) var(--ease);
+              transform var(--dur) var(--ease-out);
 }
 
 button[data-variant="pills"] p {
+  font-family: var(--font-body);
   font-size: var(--fs-small);
   font-weight: 500;
   white-space: nowrap;
@@ -649,30 +792,71 @@ button[data-variant="pills"] p {
 
 button[data-variant="pills"]:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, .8);
+  background: var(--card);
+  border-color: var(--brand);
+  box-shadow: var(--lift-2);
+  transform: translateY(-1px);
 }
 
-button[data-variant="pills"]:active { transform: scale(.97); }
+button[data-variant="pills"]:active { transform: translateY(0) scale(.98); }
 
-[data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"] {
-  background: var(--accent) !important;
-  border-color: var(--accent) !important;
-  color: #FFFFFF !important;
+[data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"],
+[data-testid="stButtonGroup"] button[data-variant="pills"][aria-pressed="true"] {
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--paper);
   box-shadow: var(--lift-2);
 }
 
-button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
-
-/* On phones the strip becomes one swipeable row. */
-@media (max-width: 820px) {
-  [data-testid="stButtonGroup"]:has(button[data-variant="pills"]) [role="radiogroup"] {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  [data-testid="stButtonGroup"]:has(button[data-variant="pills"]) [role="radiogroup"]::-webkit-scrollbar { display: none; }
-  button[data-variant="pills"] { flex: none; }
+/* The signal light: a small orange lamp on the current choice. The shell's
+   own section navigation (keys starting nav_) draws its own, so it is left
+   out here or the lamp would show twice. */
+[data-testid="stButtonGroup"]:not([class*="st-key-nav_"] *) button[data-variant="pills"][aria-checked="true"]::before,
+[data-testid="stButtonGroup"]:not([class*="st-key-nav_"] *) button[data-variant="pills"][aria-pressed="true"]::before {
+  content: "";
+  flex: none;
+  width: .42rem;
+  height: .42rem;
+  margin-right: .5rem;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 3px rgba(250, 50, 0, .28);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-testid="stButtonGroup"]:not([class*="st-key-nav_"] *) button[data-variant="pills"][aria-checked="true"]::before,
+  [data-testid="stButtonGroup"]:not([class*="st-key-nav_"] *) button[data-variant="pills"][aria-pressed="true"]::before {
+    animation: lamp 450ms var(--ease-out) backwards;
+  }
+}
+
+@keyframes lamp {
+  from { opacity: 0; box-shadow: 0 0 0 9px rgba(250, 50, 0, 0); }
+  to   { opacity: 1; box-shadow: 0 0 0 3px rgba(250, 50, 0, .28); }
+}
+
+button[data-variant="pills"][aria-checked="true"] p,
+button[data-variant="pills"][aria-pressed="true"] p { font-weight: 600; color: inherit; }
+
+/* Segmented control: one joined bar, the same night fill for the choice. */
+button[data-variant="segmented_control"] {
+  font-family: var(--font-body);
+  background: var(--card);
+  border-color: var(--hairline);
+  color: var(--body);
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+button[data-variant="segmented_control"]:hover { color: var(--ink); background: var(--signal-wash); }
+
+[data-testid="stButtonGroup"] button[data-variant="segmented_control"][aria-checked="true"],
+[data-testid="stButtonGroup"] button[data-variant="segmented_control"][aria-pressed="true"] {
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--paper);
+}
+
+button[data-variant="segmented_control"] p { color: inherit; font-size: var(--fs-small); }
 
 /* ==========================================================================
    7. CHARTS
@@ -681,42 +865,53 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
 
 .stPlotlyChart,
 [data-testid="stPlotlyChart"] {
-  background: var(--surface);
+  background: var(--card);
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
   box-shadow: var(--lift-1);
+  transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
   /* No padding and no overflow:hidden. Streamlit gives the chart a fixed
      height, so padding would push the bottom of the plot out of its frame,
-     and clipping would cut legends and the toolbar at the card edges. */
+     and clipping would cut legends and the toolbar at the card edges.
+     No hover transform either: a moving chart is harder to read a value
+     from, so the card answers the pointer with shadow alone. */
+}
+
+.stPlotlyChart:hover,
+[data-testid="stPlotlyChart"]:hover {
+  box-shadow: var(--lift-2);
+  border-color: rgba(29, 21, 18, .24);
 }
 
 /* Plotly's own hover card, restyled to match the page. */
 .hoverlayer .hovertext path,
 .hoverlayer .hovertext rect {
-  fill: var(--surface) !important;
-  stroke: var(--hairline) !important;
-  filter: drop-shadow(0 6px 16px rgba(60, 40, 32, .16));
+  filter: drop-shadow(0 6px 16px rgba(61, 40, 20, .18));
 }
 
-.hoverlayer .hovertext text,
-.hoverlayer .hovertext .name {
-  font-family: var(--font-data) !important;
-  fill: var(--ink) !important;
+/* Chart controls show when the pointer is over the chart (charts.py asks
+   Plotly for hover-only) and when a key user tabs into them, so they never
+   sit on top of a legend. Phones get no toolbar at all (charts.py). */
+.js-plotly-plot .modebar-group { background: transparent !important; }
+.js-plotly-plot .modebar:focus-within { opacity: 1 !important; }
+
+.js-plotly-plot .modebar-btn path { fill: var(--muted) !important; }
+.js-plotly-plot .modebar-btn:hover path { fill: var(--brand) !important; }
+
+/* First paint: the plot is drawn in from the left. clip-path and opacity
+   only, on a layer inside the chart's own SVG, so nothing that can hold a
+   dropdown is touched (see the note in section 10). Plotly keeps these
+   layers when a chart merely updates, so this plays once per mount. */
+@keyframes chart-wipe {
+  from { clip-path: inset(0 100% 0 0); opacity: .4; }
+  to   { clip-path: inset(0 0 0 0);    opacity: 1; }
 }
 
-/* Chart controls always visible; hiding them until hover made zoom, pan
-   and download effectively unreachable. */
-.js-plotly-plot .modebar { opacity: .92; }
-
-.js-plotly-plot .modebar-btn path { fill: var(--muted); }
-.js-plotly-plot .modebar-btn:hover path { fill: var(--accent); }
-
-/* Plotly annotation labels. A dark label box with dark text renders as a
-   solid black rectangle; force a light box so the dark text is readable. */
-.annotation .bg {
-  fill: var(--surface) !important;
-  fill-opacity: .95 !important;
-  stroke: var(--hairline) !important;
+@media (prefers-reduced-motion: no-preference) {
+  [data-testid="stPlotlyChart"] .js-plotly-plot .cartesianlayer,
+  [data-testid="stPlotlyChart"] .js-plotly-plot .pielayer {
+    animation: chart-wipe 420ms cubic-bezier(.2, .7, .2, 1) 60ms backwards;
+  }
 }
 
 /* ==========================================================================
@@ -732,36 +927,41 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
   border: 1px solid var(--hairline);
   box-shadow: var(--lift-1);
   overflow: hidden;
+  background: var(--card);
 }
 
 [data-testid="stTable"] table,
-[data-testid="stMarkdownContainer"] table {
+[data-testid="stMarkdownContainer"] table:not([class*="cb-"]) {
   border-collapse: collapse;
   width: 100%;
   font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
+  background: var(--card);
 }
 
 [data-testid="stTable"] th,
-[data-testid="stMarkdownContainer"] th {
+[data-testid="stMarkdownContainer"] table:not([class*="cb-"]) th {
   background: var(--surface-2);
   color: var(--muted);
+  font-family: var(--font-mono);
   font-size: var(--fs-micro);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: .03em;
   text-align: left;
   padding: .55rem .8rem;
+  border: 0;
   border-bottom: 1px solid var(--hairline);
 }
 
 [data-testid="stTable"] td,
-[data-testid="stMarkdownContainer"] td {
+[data-testid="stMarkdownContainer"] table:not([class*="cb-"]) td {
   padding: .5rem .8rem;
+  border: 0;
   border-bottom: 1px solid var(--hairline-soft);
 }
 
 [data-testid="stTable"] tbody tr:hover td,
-[data-testid="stMarkdownContainer"] tbody tr:hover td {
+[data-testid="stMarkdownContainer"] table:not([class*="cb-"]) tbody tr:hover td {
   background: var(--signal-wash);
 }
 
@@ -769,42 +969,50 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
    9. ALERTS AND CALLOUTS
    ========================================================================== */
 
+/* .alert is the app's own finding box: a paper slip with a status edge.
+   Red = problem, amber = watch, green = good news. The words in the box
+   always say which; colour is the second signal, never the only one. */
 .alert {
-  border-left: 3px solid;
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  padding: .7rem 1rem;
+  border: 1px solid var(--hairline);
+  border-left: 4px solid var(--muted);
+  border-radius: var(--radius-sm);
+  padding: .75rem 1rem .8rem 1.05rem;
   margin: .5rem 0;
-  background: var(--alert-bg);
+  background: var(--card);
   box-shadow: var(--lift-1);
   font-size: .9rem;
   line-height: 1.5;
   color: var(--body);
-  animation: rise var(--dur-enter) var(--ease-out) both;
 }
 
-.alert b { color: var(--ink); }
+.alert b { color: var(--ink); font-weight: 600; }
 
-/* Strong, unmistakable colour coding: red = problem, amber = watch,
-   green = good news. Faint tints read as "no colour" on a white page. */
-.a-bad  { border-color: var(--bad);    background: rgba(179, 50, 24, .14); }
-.a-warn { border-color: var(--warn);   background: rgba(180, 99, 43, .16); }
-.a-ok   { border-color: var(--accent); background: rgba(14, 124, 102, .13); }
+.a-bad  { border-color: rgba(142, 31, 43, .30);  border-left-color: var(--bad);  background: #F8E4DF; }
+.a-warn { border-color: rgba(196, 134, 12, .45); border-left-color: var(--warn); background: #F9ECCD; }
+.a-ok   { border-color: rgba(31, 122, 77, .30);  border-left-color: var(--good); background: #E5F0E1; }
 
-/* Streamlit's own st.info / st.warning boxes, brought into line. */
+/* Streamlit's own st.info / st.warning / st.error / st.success boxes. */
 [data-testid="stAlert"] {
   border-radius: var(--radius-sm);
-  border: 1px solid var(--hairline);
-  box-shadow: var(--lift-1);
   font-size: .88rem;
 }
 
-/* Error, warning and success boxes get a coloured edge, so the no-data
-   screen reads as a clear status rather than a pink slab. */
-[data-testid="stAlert"] { border-left-width: 3px; }
-[data-testid="stAlert"]:has([data-testid="stAlertContentError"])   { border-left-color: var(--bad); }
-[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) { border-left-color: var(--warn); }
-[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) { border-left-color: var(--accent); }
-[data-testid="stAlert"]:has([data-testid="stAlertContentInfo"])    { border-left-color: var(--series-3); }
+[data-testid="stAlertContainer"] {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  border-left-width: 4px;
+  box-shadow: var(--lift-1);
+}
+
+/* Same four slips as .alert above, so the app's boxes and Streamlit's match.
+   Info is the sky tint: a note, not a warning. Text stays ink on all four. */
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"])   { border-color: rgba(142, 31, 43, .30);  border-left-color: var(--bad);    background: #F8E4DF; }
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) { border-color: rgba(196, 134, 12, .45); border-left-color: var(--warn);   background: #F9ECCD; }
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) { border-color: rgba(31, 122, 77, .30);  border-left-color: var(--good);   background: #E5F0E1; }
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"])    { border-color: rgba(43, 80, 170, .26);  border-left-color: var(--accent); background: #E8EDF9; }
+
+[data-testid="stAlertContainer"],
+[data-testid="stAlertContainer"] p { color: var(--ink); }
 
 .note {
   color: var(--muted);
@@ -812,40 +1020,54 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
   line-height: 1.5;
 }
 
-/* "How to read this" callouts */
+/* "How to read this" callouts: a margin note on slightly darker stock with a
+   perforated edge. The lead-in phrase is set in the display italic, so the
+   eye finds every explainer on the page without a coloured stripe. */
 .howto {
-  background:
-    linear-gradient(180deg, var(--tint), rgba(14, 124, 102, .03));
-  border: 1px solid rgba(14, 124, 102, .16);
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--radius) var(--radius) 0;
-  padding: .85rem 1.1rem;
+  background: var(--surface-2);
+  border: 1.5px dashed var(--rule);
+  border-radius: var(--radius);
+  padding: .8rem 1.1rem .9rem;
   margin: .45rem 0 1.15rem 0;
   font-size: .87rem;
   line-height: 1.58;
   color: var(--body);
-  box-shadow: var(--lift-1);
 }
 
 .howto b {
   color: var(--ink);
-  font-family: var(--font-display);
   font-weight: 600;
 }
 
-.howto i { color: var(--signal-ink); font-style: italic; }
+.howto > b:first-child {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.22rem;
+  line-height: 1;
+  letter-spacing: -.005em;
+  margin-right: .3rem;
+}
+
+.howto i { color: var(--ink); font-style: italic; }
 
 /* ==========================================================================
    10. CONTROLS
-   Streamlit 1.65 widgets are built on react-aria, not BaseWeb: a select is
+   Streamlit 1.65+ widgets are built on react-aria, not BaseWeb: a select is
    a role=group wrapper around an input, tags are [data-tag] spans, and the
    open menu is a data-testid ending in VirtualDropdown. Selectors below
    are written against that.
    ========================================================================== */
 
+[data-testid="stWidgetLabel"] p {
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
 /* Select, multiselect: the framed wrapper around the input. */
 [data-testid="stSelectbox"] [role="group"],
 [data-testid="stMultiSelect"] [role="group"] {
+  background: var(--card);
   border-radius: var(--radius-sm);
   border-color: var(--hairline);
   transition: border-color var(--dur) var(--ease),
@@ -854,12 +1076,12 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
 
 [data-testid="stSelectbox"] [role="group"]:hover,
 [data-testid="stMultiSelect"] [role="group"]:hover {
-  border-color: var(--accent);
+  border-color: var(--muted);
 }
 
 [data-testid="stSelectbox"] [role="group"]:focus-within,
 [data-testid="stMultiSelect"] [role="group"]:focus-within {
-  border-color: var(--accent);
+  border-color: var(--brand);
   box-shadow: 0 0 0 3px var(--signal-glow);
 }
 
@@ -867,20 +1089,46 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
    one gets a frame, otherwise the focus ring draws a seam in the middle. */
 [data-testid="stSelectbox"] [role="group"] [role="group"],
 [data-testid="stMultiSelect"] [role="group"] [role="group"] {
+  background: transparent;
   border-color: transparent;
   box-shadow: none;
 }
 
-/* Selected values in a multiselect: soft green chips, not solid blocks. */
+/* Selected values in a multiselect: luggage tags. Mono, outlined, quiet. */
 [data-testid="stMultiSelect"] [data-tag] {
-  background: var(--tint-band);
-  color: var(--signal-ink);
-  border-radius: 6px;
+  background: var(--tint);
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: .78rem;
   font-weight: 500;
-  transition: background var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 
-[data-testid="stMultiSelect"] [data-tag]:hover { background: var(--signal-glow); }
+[data-testid="stMultiSelect"] [data-tag] * { color: inherit; font-family: inherit; }
+
+[data-testid="stMultiSelect"] [data-tag]:hover {
+  background: var(--signal-wash);
+  border-color: var(--brand);
+}
+
+/* Slider: the value above the thumb is a number, so it is mono and ink.
+   (Streamlit colours it with the primary colour, and small orange text on
+   cream is below AA.) */
+[data-testid="stSliderThumbValue"],
+[data-testid="stSlider"] [data-testid="stSliderThumbValue"] {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--ink) !important;
+}
+
+[data-testid="stSliderTickBar"],
+[data-testid="stSliderTickBarMin"],
+[data-testid="stSliderTickBarMax"] {
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
 
 /* Open menus and tooltips: elevated, rounded, quick to appear.
    Opacity only, never transform. Streamlit places the open menu with
@@ -889,7 +1137,10 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
    animates transform overrides that inline value while it runs, and with
    fill-mode "both" the final frame (transform: none) sticks for good, so
    the menu sat in the top-left corner of the viewport, half under the
-   header, and clicks on it missed. Tooltips are placed the same way. */
+   header, and clicks on it missed. Tooltips are placed the same way. The
+   same goes for any ANCESTOR of a menu: a transform there makes it the
+   containing block for the fixed popover and the menu lands in the wrong
+   place, which is why section 3 never animates wrappers with transform. */
 [data-testid$="VirtualDropdown"],
 [data-testid="stTooltipContent"] {
   border-radius: var(--radius);
@@ -906,9 +1157,11 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
 [role="listbox"] [role="option"]:hover,
 [role="listbox"] [role="option"][data-focused="true"] { background: var(--signal-wash); }
 
-/* Buttons. Secondary is the default; primary is the one call to action. */
+/* Buttons. Secondary is the default; primary is the one call to action and
+   is night-black with cream text (white on brand orange is under AA). */
 [data-testid="stBaseButton-secondary"],
-[data-testid="stBaseButton-primary"] {
+[data-testid="stBaseButton-primary"],
+[data-testid="stDownloadButton"] button {
   border-radius: var(--radius-sm);
   font-family: var(--font-body);
   font-weight: 500;
@@ -922,21 +1175,33 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
 
 [data-testid="stBaseButton-secondary"] {
   border: 1px solid var(--hairline);
-  background: var(--surface);
+  background: var(--card);
   color: var(--ink);
   box-shadow: var(--lift-1);
 }
 
 [data-testid="stBaseButton-secondary"]:hover {
-  border-color: var(--accent);
-  background: var(--tint);
-  color: var(--accent);
+  border-color: var(--brand);
+  background: var(--card);
+  color: var(--ink);
   box-shadow: var(--lift-2);
   transform: translateY(-1px);
 }
 
-[data-testid="stBaseButton-primary"]:hover {
-  box-shadow: var(--lift-2);
+[data-testid="stBaseButton-primary"],
+[data-testid="stBaseButton-primaryFormSubmit"] {
+  background: var(--night);
+  border: 1px solid var(--night);
+  color: var(--paper);
+  box-shadow: var(--lift-1);
+}
+
+[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stBaseButton-primaryFormSubmit"]:hover {
+  background: var(--night);
+  border-color: var(--brand);
+  color: var(--paper);
+  box-shadow: 0 0 0 3px var(--signal-glow), var(--lift-2);
   transform: translateY(-1px);
 }
 
@@ -954,15 +1219,26 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
               box-shadow var(--dur) var(--ease);
 }
 
-[data-testid="stTextInputRootElement"]:hover { border-color: var(--rule); }
+[data-testid="stTextInputRootElement"]:hover { border-color: var(--muted); }
 
 [data-testid="stTextInputRootElement"]:focus-within,
 [data-testid="stNumberInputContainer"]:focus-within {
-  border-color: var(--accent);
+  border-color: var(--brand);
   box-shadow: 0 0 0 3px var(--signal-glow);
 }
 
 [data-testid="stTextInputRootElement"] input { font-family: var(--font-body); }
+[data-testid="stNumberInputContainer"] input { font-family: var(--font-mono); }
+
+/* Spinner: the wait message in the display italic, like a gate announcement. */
+[data-testid="stSpinner"] p {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.15rem;
+  color: var(--ink);
+}
+
+[data-testid="stSpinner"] i { border-top-color: var(--brand); }
 
 /* ==========================================================================
    11. PASSWORD GATE
@@ -980,17 +1256,18 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
 }
 
 [data-testid="stColumn"]:has(input[type="password"]) > [data-testid="stVerticalBlock"] {
-  background: var(--surface);
+  background: var(--card);
   border: 1px solid var(--hairline);
+  border-top: 4px solid var(--brand);
   border-radius: var(--radius-lg);
   box-shadow: var(--lift-3);
   padding: 1.8rem 1.8rem 2rem;
   gap: .7rem;
 }
 
-[data-testid="stMainBlockContainer"]:has(input[type="password"]) h3 {
-  font-size: 1.7rem;
-  letter-spacing: -.035em;
+[data-testid="stMainBlockContainer"]:has(input[type="password"]) [data-testid="stHeading"] h3,
+[data-testid="stMainBlockContainer"]:has(input[type="password"]) [data-testid="stMarkdownContainer"] h3 {
+  font-size: 2.6rem;
   padding: 0;
 }
 
@@ -999,15 +1276,15 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
    ========================================================================== */
 
 .gloss {
-  border-bottom: 1px dotted var(--rule);
+  border-bottom: 1px dotted var(--muted);
   cursor: help;
   transition: color var(--dur) var(--ease),
               border-color var(--dur) var(--ease);
 }
 
 .gloss:hover {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  color: var(--ink);
+  border-bottom-color: var(--brand);
   border-bottom-style: solid;
 }
 
@@ -1017,21 +1294,21 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
   color: var(--muted);
   margin-left: 1px;
   font-weight: 600;
-  font-family: var(--font-data);
+  font-family: var(--font-mono);
 }
 
 .gloss-entry {
   margin: .1rem 0 .9rem 0;
   padding-left: .85rem;
-  border-left: 2px solid var(--hairline-soft);
+  border-left: 2px solid var(--rule);
   transition: border-color var(--dur) var(--ease);
 }
 
-.gloss-entry:hover { border-left-color: var(--accent); }
+.gloss-entry:hover { border-left-color: var(--brand); }
 
 .gloss-entry b {
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
 }
 
@@ -1042,158 +1319,55 @@ button[data-variant="pills"][aria-checked="true"] p { font-weight: 600; }
 }
 
 /* ==========================================================================
-   13. TITLE WORDMARK
+   13. TITLE WORDMARK (legacy)
+   The old page title markup, kept so the page still has a proper title if
+   the masthead component is ever switched off: a large italic wordmark in
+   ink with small mono lines above and below. The masthead itself is styled
+   by the shell (cb-masthead), not here.
    ========================================================================== */
-
-/* --- title wordmark: holographic foil ------------------------------------
-   The effect is on the word, not a card behind it. That constraint drives
-   every choice below.
-
-   Three layers, all clipped to the glyphs with background-clip: text:
-
-     base       rainbow gradient, drifting slowly       (always on)
-     ::before   glitter flecks                          (hover)
-     ::after    specular sweep                          (hover)
-
-   Why the gradient stops stay dark: the sparkle layer is clipped to the
-   text, so flecks only ever appear INSIDE the letterforms. A white fleck
-   needs a dark stroke to sit on. Lighten these stops and the sparkle
-   disappears and the word stops being readable on cream — both at once.  */
 
 .holo-wordmark {
   margin: .1rem 0 1.4rem;
-  animation: rise 420ms var(--ease-out) both;
 }
 
 .holo-eyebrow {
-  font-family: var(--font-data);
-  font-size: .64rem;
+  font-family: var(--font-mono);
+  font-size: .72rem;
   font-weight: 500;
-  letter-spacing: .22em;
-  text-transform: uppercase;
+  letter-spacing: .04em;
   color: var(--muted);
-  margin-bottom: .25rem;
+  margin-bottom: .2rem;
 }
 
-/* Beats .stApp h1:first-of-type, which sets its own gradient fill. */
-h1.holo-title {
-  position: relative;
+h1.holo-title,
+[data-testid="stMarkdownContainer"] h1.holo-title {
   display: inline-block;
   margin: 0;
-  padding: 0 .06em 0 0;          /* room for the last glyph's overhang */
+  padding: 0 .08em 0 0;          /* room for the last glyph's overhang */
   font-family: var(--font-display);
-  font-size: 3.05rem;
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.04;
+  font-style: italic;
+  font-size: 4.6rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: .98;
+  color: var(--ink);
   cursor: default;
-
-  background: linear-gradient(101deg,
-    #0E7C66 0%,   #17948C 11%,  #2A7FA8 22%,  #4F5FA8 33%,
-    #7A44A0 44%,  #A8348A 55%,  #B8455A 66%,  #A86A2E 77%,
-    #7E8A34 88%,  #0E7C66 100%);
-  background-size: 320% 100%;
-  -webkit-background-clip: text;
-          background-clip: text;
-  -webkit-text-fill-color: transparent;
-          color: transparent;
-  animation: holo-shift 26s linear infinite;
-  transition: filter 320ms var(--ease), transform 320ms var(--ease-out);
-}
-
-/* glitter — only inside the glyphs */
-h1.holo-title::before {
-  content: attr(data-text);
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    radial-gradient(circle at 20% 30%, #FFFFFF 0 1.1px, transparent 2.1px),
-    radial-gradient(circle at 68% 66%, #C9FFF2 0 .9px, transparent 1.9px),
-    radial-gradient(circle at 88% 18%, #00FFD4 0 1.2px, transparent 2.3px),
-    radial-gradient(circle at 40% 84%, #FFFFFF 0 .8px, transparent 1.7px),
-    radial-gradient(circle at 12% 62%, #FFF4C2 0 1px,  transparent 2px);
-  background-size: 37px 31px, 53px 44px, 67px 58px, 29px 37px, 46px 51px;
-  -webkit-background-clip: text;
-          background-clip: text;
-  -webkit-text-fill-color: transparent;
-          color: transparent;
-  opacity: 0;
-  transition: opacity 260ms var(--ease);
-}
-
-/* specular sweep — the glimmer */
-h1.holo-title::after {
-  content: attr(data-text);
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(103deg,
-    transparent 38%,
-    rgba(255, 255, 255, .30) 45%,
-    rgba(255, 255, 255, .92) 50%,
-    rgba(255, 255, 255, .30) 55%,
-    transparent 62%);
-  background-size: 300% 100%;
-  background-position: 160% 0;
-  -webkit-background-clip: text;
-          background-clip: text;
-  -webkit-text-fill-color: transparent;
-          color: transparent;
-  opacity: 0;
-}
-
-/* hover — foil accelerates, flecks light up, glimmer sweeps across */
-h1.holo-title:hover {
-  animation-duration: 4.5s;
-  filter: drop-shadow(0 0 16px rgba(0, 255, 212, .45));
-  transform: translateY(-1px);
-}
-
-h1.holo-title:hover::before {
-  opacity: 1;
-  animation: holo-twinkle 1.5s steps(1, end) infinite;
-}
-
-h1.holo-title:hover::after {
-  opacity: 1;
-  animation: holo-glimmer 1.9s var(--ease) infinite;
 }
 
 .holo-sub {
-  font-family: var(--font-data);
-  font-size: .73rem;
-  letter-spacing: .05em;
+  font-family: var(--font-mono);
+  font-size: .76rem;
+  letter-spacing: .02em;
   color: var(--muted);
-  margin-top: .5rem;
+  margin-top: .55rem;
 }
 
-.holo-sub b { color: var(--accent); font-weight: 600; }
-
-@keyframes holo-shift {
-  from { background-position:   0% 50%; }
-  to   { background-position: 320% 50%; }
-}
-
-/* steps(), not a smooth fade — real glitter pops on and off, it does not
-   breathe. Each step jumps the tile offsets so different flecks catch. */
-@keyframes holo-twinkle {
-  0%   { background-position: 0 0,        0 0,        0 0,      0 0,      0 0; }
-  25%  { background-position: 13px 7px,  -9px 11px,   6px -8px, 11px 4px, -7px 9px; }
-  50%  { background-position: -8px 12px,  15px -6px, -11px 9px, -5px 13px, 10px -4px; }
-  75%  { background-position: 6px -9px,  -12px 5px,   9px 12px, 8px -7px, -13px 6px; }
-  100% { background-position: 0 0,        0 0,        0 0,      0 0,      0 0; }
-}
-
-@keyframes holo-glimmer {
-  0%       { background-position: 160% 0; }
-  55%, 100% { background-position: -60% 0; }
-}
+.holo-sub b { color: var(--ink); font-weight: 600; }
 
 @media (max-width: 820px) {
-  h1.holo-title { font-size: 2.15rem; }
+  h1.holo-title,
+  [data-testid="stMarkdownContainer"] h1.holo-title { font-size: 3.1rem; }
 }
-
 
 /* ==========================================================================
    14. SCROLLBAR, FOCUS AND RESPONSIVE FLOOR
@@ -1205,41 +1379,65 @@ h1.holo-title:hover::after {
 ::-webkit-scrollbar-thumb {
   background: var(--rule);
   border-radius: 99px;
-  border: 3px solid var(--ground);
+  border: 3px solid var(--paper);
   transition: background var(--dur) var(--ease);
 }
 
 ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 
+/* Keyboard focus: one orange ring, everywhere. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
   border-radius: 3px;
 }
 
+button[data-variant="pills"]:focus-visible { border-radius: 999px; }
+
+/* Inputs inside a framed widget: the frame already shows the focus ring
+   (section 10), so the bare input does not draw a second box inside it. */
+[data-testid="stSelectbox"] input:focus-visible,
+[data-testid="stMultiSelect"] input:focus-visible,
+[data-testid="stTextInputRootElement"] input:focus-visible,
+[data-testid="stNumberInputContainer"] input:focus-visible { outline: none; }
+
 @media (max-width: 820px) {
-  :root { --pad-top: 1.2rem; }
-  h1, [data-testid="stHeading"] h1 { font-size: 1.85rem; }
-  [data-testid="stHeading"] h2 { font-size: 1.3rem; }
-  [data-testid="stMetricValue"] { font-size: 1.32rem; }
+  :root {
+    --pad-top: 2.9rem;
+    --fs-h1: 2.4rem;
+    --fs-h2: 2rem;
+    --fs-h3: 1.75rem;
+    --fs-h4: 1.55rem;
+    --fs-h5: 1.24rem;
+  }
+
+  [data-testid="stMainBlockContainer"] {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  [data-testid="stMetricValue"] { font-size: 1.4rem; }
   [data-testid="stMetric"] { min-height: 0; }
 
-  /* Tabs go back to one swipeable row, with the scrollbar hidden. */
-  [data-testid="stTabs"] [role="tablist"] {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  [data-testid="stTabs"] [role="tablist"]::-webkit-scrollbar { display: none; }
-  [data-testid="stTab"] { padding: .45rem .7rem; flex: none; }
+  /* Pills and tabs keep wrapping; they just get a little tighter so more
+     fit on a row and each is still a comfortable thumb target. */
+  button[data-variant="pills"] { padding: .3rem .75rem; min-height: 2.25rem; }
+  [data-testid="stButtonGroup"] [role="radiogroup"],
+  [data-testid="stButtonGroup"] [role="group"] { gap: .35rem; }
+  [data-testid="stTabs"] [role="tablist"] { gap: 0 1.1rem; }
+
+  /* Nothing may push the page sideways. */
+  [data-testid="stMain"] { overflow-x: hidden; }
+  [data-testid="stMarkdownContainer"] { overflow-wrap: anywhere; }
 
   [data-testid="stMainBlockContainer"]:has(input[type="password"]) { padding-top: 6vh; }
 }
 
 /* ==========================================================================
    15. REDUCED MOTION
-   Anyone who asks their system for less motion gets none: no entrances, no
-   lifts, no sweeping highlights. State changes still happen, just instantly.
+   Entrances above are already inside a no-preference query. This is the
+   belt to those braces: anyone who asks their system for less motion gets
+   no lifts and no transitions from any rule, here or in a component.
    ========================================================================== */
 
 @media (prefers-reduced-motion: reduce) {
@@ -1251,11 +1449,63 @@ h1.holo-title:hover::after {
     scroll-behavior: auto !important;
   }
   [data-testid="stMetric"]:hover,
+  button[data-variant="pills"]:hover,
   [data-testid="stBaseButton-secondary"]:hover,
   [data-testid="stBaseButton-primary"]:hover { transform: none; }
-  /* The wordmark keeps its foil, it just holds one fixed refraction rather
-     than drifting, and the hover glimmer does not sweep. */
-  h1.holo-title,
-  h1.holo-title:hover { animation: none; background-position: 22% 50%; }
-  h1.holo-title:hover::after { opacity: 0; }
+}
+
+
+/* ==========================================================================
+   13. CRITIC PASS (type scale and small seams)
+   Streamlit sets markdown paragraphs to 1rem with its own class, which beat
+   the plain `.note` and alert rules above: side notes and st.info boxes were
+   rendering larger than body text and louder than the tables they explain.
+   One scale: body .94rem, callouts .87-.88rem, notes and captions .84rem.
+   ========================================================================== */
+
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] > p:not([class]) {
+  font-size: var(--fs-body);
+  line-height: 1.55;
+}
+
+[data-testid="stMarkdownContainer"] p.note,
+[data-testid="stMarkdownContainer"] .note {
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 100ch;
+}
+
+[data-testid="stAlertContainer"] p,
+[data-testid="stAlertContainer"] li {
+  font-size: .88rem;
+  line-height: 1.5;
+}
+
+/* Markdown "> How to read this" block quotes (Brand Efficiency) get the same
+   margin-note recipe as .howto, so there is one explainer style in the app. */
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] blockquote {
+  margin: .45rem 0 1.15rem 0;
+  padding: .8rem 1.1rem .9rem;
+  background: var(--surface-2);
+  border: 1.5px dashed var(--rule);
+  border-radius: var(--radius);
+  color: var(--body);
+}
+
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] blockquote p {
+  font-size: .87rem;
+  line-height: 1.58;
+  color: var(--body);
+  margin: 0;
+}
+
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] blockquote p > strong:first-child {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.22rem;
+  line-height: 1;
+  color: var(--ink);
+  margin-right: .3rem;
 }

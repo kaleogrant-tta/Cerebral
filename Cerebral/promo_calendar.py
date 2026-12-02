@@ -57,6 +57,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 import charts
+import ui
 
 DOW_ORDER = [1, 2, 3, 4, 5, 6, 7]
 DOW_NAME = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
@@ -223,12 +224,13 @@ def render_promo_calendar(q, keys, stores, heading=None, table_exists=None,
         st.markdown(f"#### {title}")
 
     if table_exists and not table_exists("dash_channel_dow"):
-        st.info("Run publish.py then publish_channel.py, and restart.")
+        ui.empty("Run publish.py then publish_channel.py, and restart.",
+                 title="No channel data yet")
         return
 
     dow = _dow(q)
     if dow.empty:
-        st.info("No channel data published.")
+        ui.empty("No channel data published.")
         return
     pairs = _pairs(q)
     dsd = _daysd(q)
@@ -237,21 +239,30 @@ def render_promo_calendar(q, keys, stores, heading=None, table_exists=None,
     real = sorted(k for k in dow["store_key"].unique() if k != 0)
 
     # =================================================== 1. trough scanner
-    st.markdown("### 1. Where the holes are")
+    st.markdown("##### 1. Where the holes are")
 
     scan = trough_scan(dow, stores, real)
     troughs = scan[scan["Index"] < 100].sort_values(
         "Hole per year", ascending=False)
 
     show = troughs.head(12).copy()
+    # numbers stay numbers so the columns right-align and sort; the format
+    # strings print them exactly as before ($ with no cents, whole index)
     st.dataframe(pd.DataFrame({
         "Store": show["Store"],
         "Day": show["Day"],
-        "Net per day": [_money(v) for v in show["Net per day"]],
-        "Index": [f"{v:.0f}" for v in show["Index"]],
-        "Below store avg": [_money(v) for v in show["Gap to store average"]],
-        "Annualised hole": [_money(v) for v in show["Hole per year"]],
-    }), hide_index=True, use_container_width=True)
+        "Net per day": pd.to_numeric(show["Net per day"], errors="coerce").round(0),
+        "Index": pd.to_numeric(show["Index"], errors="coerce").round(0),
+        "Below store avg": pd.to_numeric(show["Gap to store average"], errors="coerce").round(0),
+        "Annualised hole": pd.to_numeric(show["Hole per year"], errors="coerce").round(0),
+    }).style.format({
+        "Net per day": _money, "Index": "{:.0f}",
+        "Below store avg": _money, "Annualised hole": _money}),
+        hide_index=True, use_container_width=True, column_config={
+        "Index": st.column_config.Column(
+            help="The day's net sales against the store's own average day, "
+                 "where 100 is average."),
+    })
 
     _note(
         f"Days running <b>below</b> their own store's average over the last "
@@ -263,7 +274,7 @@ def render_promo_calendar(q, keys, stores, heading=None, table_exists=None,
         f"all through price.")
 
     # ================================================== 2. depth ceilings
-    st.markdown("### 2. How deep you can afford to go")
+    st.markdown("##### 2. How deep you can afford to go")
 
     vendor_pl = st.slider(
         "Vendor-funded share", 0, 100, 0, 5, format="%d%%", key="pcal_vendor",
@@ -317,11 +328,12 @@ def render_promo_calendar(q, keys, stores, heading=None, table_exists=None,
             "be discounted at all</b> — promote it on convenience instead.")
 
     # =================================================== 3. test designer
-    st.markdown("### 3. Could you actually measure it?")
+    st.markdown("##### 3. Could you actually measure it?")
 
     if dsd.empty:
-        st.info("dash_channel_daysd is not published. Re-run "
-                "publish_channel.py to enable the test designer.")
+        ui.empty("dash_channel_daysd is not published. Re-run "
+                 "publish_channel.py to enable the test designer.",
+                 title="Test designer not available yet")
         return
 
     t1, t2, t3 = st.columns(3)
@@ -360,13 +372,14 @@ def render_promo_calendar(q, keys, stores, heading=None, table_exists=None,
     sd = float(np.sqrt(var))
     cv = sd / mu if mu else np.nan
 
-    e1, e2, e3 = st.columns(3)
-    e1.metric("Net per promoted day", _money(mu))
-    e2.metric("Day-to-day spread", _money(sd),
-              help=f"Standard deviation across {nd:,.0f} observed days.")
-    e3.metric("Noise ratio", f"{cv:,.0%}" if np.isfinite(cv) else "—",
-              help="Spread as a share of the mean. Above roughly 30% a "
-                   "short test struggles to see anything.")
+    ui.kpi_row([
+        ui.kpi("Net per promoted day", _money(mu)),
+        ui.kpi("Day-to-day spread", _money(sd),
+               help=f"Standard deviation across {nd:,.0f} observed days."),
+        ui.kpi("Noise ratio", f"{cv:,.0%}" if np.isfinite(cv) else "\u2014",
+               help="Spread as a share of the mean. Above roughly 30% a "
+                    "short test struggles to see anything."),
+    ])
 
     d1, d2, d3 = st.columns(3)
     with d1:
@@ -400,13 +413,14 @@ def render_promo_calendar(q, keys, stores, heading=None, table_exists=None,
     k = k if np.isfinite(k) and k > 0 else 1.0
     need = breakeven(m_p, m_a, ratio, 0.05, k, tdepth, vendor_pl)
 
-    st.markdown("#### The gate")
-    g1, g2 = st.columns(2)
-    g1.metric("Smallest lift the test can see", _pct(detect, 0),
-              help=f"{n_arm:,.0f} promoted days against {n_arm:,.0f} "
-                   f"control days.")
-    g2.metric("Lift the promo needs to break even", _pct(need, 0),
-              help=f"At {_pct(tdepth, 0)} off with 5% switching.")
+    st.markdown("###### The gate")
+    ui.kpi_row([
+        ui.kpi("Smallest lift the test can see", _pct(detect, 0),
+               help=f"{n_arm:,.0f} promoted days against {n_arm:,.0f} "
+                    f"control days."),
+        ui.kpi("Lift the promo needs to break even", _pct(need, 0),
+               help=f"At {_pct(tdepth, 0)} off with 5% switching."),
+    ])
 
     if not np.isfinite(detect) or not np.isfinite(need):
         st.warning("Not enough history to judge this design.")
@@ -436,15 +450,15 @@ def render_promo_calendar(q, keys, stores, heading=None, table_exists=None,
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=wks, y=np.array(curve) * 100, mode="lines",
-        line=dict(color=accent or "#2E7D74", width=3),
+        line=dict(color=accent or charts.color("accent"), width=3),
         name="Smallest detectable lift",
         hovertemplate="%{x:.0f} weeks resolves %{y:,.0f}%<extra></extra>"))
     if np.isfinite(need):
         fig.add_hline(
-            y=need * 100, line=dict(color="#B4472F", dash="dash", width=2),
+            y=need * 100, line=dict(color=charts.color("bad"), dash="dash", width=2),
             annotation_text=f"breakeven {_pct(need, 0)}",
             annotation_position="top right")
-    fig.add_vline(x=weeks, line=dict(color="rgba(0,0,0,0.35)", dash="dot"))
+    fig.add_vline(x=weeks, line=dict(color=charts.color("muted"), dash="dot"))
     fig.update_layout(
         showlegend=False,
         xaxis=dict(title="Test length (weeks, alternating on/off)"),

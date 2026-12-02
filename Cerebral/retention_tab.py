@@ -41,17 +41,46 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 import charts
+import heat
+import ui
 
 from heat import show_heat, matrix_heat
 
 DAYS_PER_MONTH = 30.44
 
 CHANNEL_ORDER = ["In-Store", "Delivery", "Non-Stop"]
-CHANNEL_COLORS = {
-    "In-Store": "#5C3E34",
-    "Delivery": "#00FFD4",
-    "Non-Stop": "#F73400",
-}
+
+
+def _channel_colors():
+    """Channel colours from the shared chart palette (theme.css)."""
+    return {
+        "In-Store": charts.color("series-1"),
+        "Delivery": charts.color("series-3"),
+        "Non-Stop": charts.color("series-2"),
+    }
+
+
+def _rgb(name):
+    h = charts.color(name).lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _mix(a, b, t):
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _heat_palettes():
+    """Table tints on the Departures palette, registered with heat.py under
+    their own names (the stock blue / green ramps are left alone). Light end
+    is the card colour so low values sit flat on the page."""
+    card = _rgb("card")
+    for name, tok in (("dep-data", "accent"), ("dep-alt", "series-3"),
+                      ("dep-cost", "bad"), ("dep-quiet", "muted")):
+        dark = _rgb(tok)
+        heat.PALETTES[name] = (_mix(card, dark, .06),
+                               _mix(card, dark, .62 if tok == "muted" else .85))
+
+
 GAP_ORDER = ["0-7 days", "8-14 days", "15-30 days",
              "31-60 days", "61-90 days", "90+ days"]
 
@@ -70,6 +99,16 @@ def _pct(x):
 
 def _num(x, d=1):
     return "-" if pd.isna(x) else f"{x:,.{d}f}"
+
+
+def _day(v):
+    """'2 Mar 2026' from a date / timestamp / string; the raw value if it
+    will not parse."""
+    try:
+        t = pd.to_datetime(v)
+        return f"{t.day} {t:%b %Y}"
+    except Exception:
+        return str(v)
 
 
 def _wide(fn, obj, **kw):
@@ -139,9 +178,17 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
     H = heading or (lambda t, term=None: st.markdown(f"##### {t}"))
 
     if table_exists and not table_exists("dash_retention_summary"):
-        st.info("Retention tables have not been published yet. Run "
-                "`publish.py` after adding `build_retention(con)`.")
+        ui.empty("Retention tables have not been published yet. Run "
+                 "`publish.py` after adding `build_retention(con)`.")
         return
+
+    S = lambda t: st.markdown(f"#### {t}")      # section heading (H = table / chart title)
+    _heat_palettes()
+    CHANNEL_COLORS = _channel_colors()
+    ui.section("Retention", kicker="Customers",
+               blurb="Who comes back after a first order, how soon, and "
+                     "what they are worth, by the channel they first "
+                     "bought on.")
 
     all_stores = not keys or len(keys) == len(stores)
     if howto:
@@ -165,15 +212,16 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
         scope = scopes[0]
 
     meta = q(f"SELECT * FROM dash_retention_meta{_where(scope)}")
+    who = None          # the "who is counted" note, shown under the headline
     if not meta.empty:
         m = meta.iloc[0]
         share = m.customers / max(m.all_customers, 1)
         base = (f"Based on {int(m.customers):,} customers "
                 f"({share * 100:.0f}% of all transacting customers), "
-                f"{m.cov_start} to {m.cov_end}. ")
+                f"{_day(m.cov_start)} to {_day(m.cov_end)}. ")
         excl = m.get("excluded_multi_hash")
         tail = (
-            "Customers matched only on name are excluded — common names "
+            "Customers matched only on name are excluded \u2014 common names "
             "collapse several people into one record and would invent "
             "repeat visits."
             if scope == "resolved" else
@@ -186,12 +234,13 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
             tail += (f" Still excluded: {int(excl):,} name-matched records "
                      f"with several purchases, which may be more than one "
                      f"person.")
-        st.caption(base + tail)
+        st.caption(base)
+        who = [tail]
         if len(scopes) > 1:
-            st.caption(
+            who.append(
                 "The true figures sit between the two views: one omits real "
                 "one-time customers, the other may merge distinct people. "
-                "Neither is wrong — compare like with like over time."
+                "Neither is wrong \u2014 compare like with like over time."
             )
 
     if all_stores:
@@ -203,7 +252,7 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
         coh = q("SELECT * FROM dash_retention_cohort"
                 + _where(scope, f"first_store IN ({ks})"))
         if coh.empty:
-            st.info("No retention data for the selected stores.")
+            ui.empty("No retention data for the selected stores.")
             return
         summ = _derive(_order(
             coh.groupby("first_channel", as_index=False)
@@ -217,21 +266,27 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
                    "their **first** order.")
 
     if summ.empty:
-        st.info("No retention data published.")
+        ui.empty("No retention data published.")
         return
 
     # ---- headline ------------------------------------------------------
-    cols = st.columns(len(summ))
-    for c, (_, r) in zip(cols, summ.iterrows()):
-        c.metric(r.first_channel, _pct(r.repeat_rate), "place a 2nd order",
-                 help="Share of customers acquired on this channel who ever "
-                      "ordered again.")
-        c.caption(f"{r.customers:,.0f} customers · {_money(r.ltv)} each")
+    # "place a 2nd order" says what the number is, so it is a note, not a change.
+    ui.kpi_row([
+        ui.kpi(r.first_channel, _pct(r.repeat_rate),
+               note=f"place a 2nd order \u00b7 {r.customers:,.0f} customers "
+                    f"\u00b7 {_money(r.ltv)} each",
+               help="Share of customers acquired on this channel who ever "
+                    "ordered again.")
+        for _, r in summ.iterrows()])
+    if who:
+        with st.expander("Who is counted, and why"):
+            for para in who:
+                st.markdown(para)
 
     st.divider()
 
     # ---- the CRO table -------------------------------------------------
-    H("Retention by first-order channel")
+    S("Retention by first-order channel")
     disp = pd.DataFrame({
         "First channel": summ.first_channel,
         "Customers": summ.customers,
@@ -249,11 +304,11 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
     })
     show_heat(
         st, disp,
-        shading={"% of customers": "slate", "% of revenue": "slate",
-                 "Historical LTV": "green", "Average order": "slate",
-                 "Avg lifespan (mo)": "slate", "Order freq (mo)": "slate",
-                 "Orders per customer": "slate",
-                 "Repeat rate": "blue", "Sticky rate (5+)": "blue"},
+        shading={"% of customers": "dep-quiet", "% of revenue": "dep-quiet",
+                 "Historical LTV": "dep-alt", "Average order": "dep-quiet",
+                 "Avg lifespan (mo)": "dep-quiet", "Order freq (mo)": "dep-quiet",
+                 "Orders per customer": "dep-quiet",
+                 "Repeat rate": "dep-data", "Sticky rate (5+)": "dep-data"},
         fmt={"Customers": "{:,.0f}", "% of customers": "{:.0%}",
              "Revenue": "${:,.0f}", "% of revenue": "{:.0%}",
              "Historical LTV": "${:,.0f}", "Average order": "${:,.2f}",
@@ -270,10 +325,10 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
             "Median": summ.gap_p50,
             "75th percentile": summ.gap_p75,
         })
-        st.caption("Days until the next order")
+        H("Days until the next order")
         show_heat(st, g,
-                  shading={"25th percentile": "slate", "Median": "slate",
-                           "75th percentile": "slate"},
+                  shading={"25th percentile": "dep-quiet", "Median": "dep-quiet",
+                           "75th percentile": "dep-quiet"},
                   fmt={c: "{:,.0f} days" for c in
                        ("25th percentile", "Median", "75th percentile")},
                   reverse=("25th percentile", "Median", "75th percentile"),
@@ -283,7 +338,7 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
         "**Repeat rate** is the share who ever placed a second order. "
         "**Sticky rate** is the share reaching five or more. **Lifespan** is "
         "first order to last, so it is bounded by how long we have observed "
-        "each customer — see the cohort view below for a like-for-like "
+        "each customer \u2014 see the cohort view below for a like-for-like "
         "comparison."
     )
 
@@ -294,7 +349,7 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
         seq = q(f"SELECT * FROM dash_retention_sequence"
                 f"{_where(scope)} ORDER BY seq")
         if not seq.empty:
-            H("The first three baskets")
+            S("The first three baskets")
             base = (seq[seq.seq == 1].set_index("first_channel")
                     .customers.to_dict())
             seq["survival"] = seq.apply(
@@ -307,15 +362,17 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
                                 values="survival")
                 piv = piv.reindex([c for c in CHANNEL_ORDER
                                    if c in piv.index])
-                st.caption("Share of customers reaching each basket")
-                matrix_heat(st, piv, fmt="{:.1%}", palette="blue")
+                H("Share of customers reaching each basket")
+                matrix_heat(st, piv.rename_axis("First channel"),
+                            fmt="{:.1%}", palette="dep-data")
             with R:
                 piv2 = seq.pivot(index="first_channel", columns="seq_label",
                                  values="avg_value")
                 piv2 = piv2.reindex([c for c in CHANNEL_ORDER
                                      if c in piv2.index])
-                st.caption("Average basket value")
-                matrix_heat(st, piv2, fmt="${:,.2f}", palette="green")
+                H("Average basket value")
+                matrix_heat(st, piv2.rename_axis("First channel"),
+                            fmt="${:,.2f}", palette="dep-alt")
 
             gaps = seq[seq.seq > 1]
             if not gaps.empty:
@@ -323,9 +380,9 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
                                   values="median_days_since_prev")
                 piv3 = piv3.reindex([c for c in CHANNEL_ORDER
                                      if c in piv3.index])
-                st.caption("Median days since the previous basket")
-                matrix_heat(st, piv3, fmt="{:,.0f}", palette="slate",
-                            reverse=True)
+                H("Median days since the previous basket")
+                matrix_heat(st, piv3.rename_axis("First channel"),
+                            fmt="{:,.0f}", palette="dep-quiet", reverse=True)
 
             fig = px.bar(seq, x="seq_label", y="survival",
                          color="first_channel", barmode="group",
@@ -339,7 +396,7 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
             st.caption(
                 "The drop from basket 1 to basket 2 is the single biggest "
                 "leak in the funnel. Everything after it is comparatively "
-                "gentle — a customer who returns once tends to keep "
+                "gentle \u2014 a customer who returns once tends to keep "
                 "returning."
             )
 
@@ -350,7 +407,7 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
         roll = q(f"SELECT * FROM dash_retention_rolling"
                  f"{_where(scope)} ORDER BY month")
         if not roll.empty:
-            H("Visits per customer, rolling six months")
+            S("Visits per customer, rolling six months")
             roll["month"] = pd.to_datetime(roll.month)
             roll["visits_per_cust"] = roll.visits / \
                 roll.customers.replace(0, np.nan)
@@ -365,7 +422,7 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
             r = roll[roll.window_months >= 6] if full else roll
 
             if r.empty:
-                st.info("No months yet have a full six-month lookback.")
+                ui.empty("No months yet have a full six-month lookback.")
             else:
                 metric = st.radio(
                     "Show", ["Visits per customer", "Active customers",
@@ -398,9 +455,9 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
                         "Visited 2+ times": latest.repeat_rate,
                         "Visited 5+ times": latest.heavy_customers /
                         latest.customers.replace(0, np.nan),
-                    }), shading={"Visits per customer": "blue",
-                                 "Visited 2+ times": "blue",
-                                 "Visited 5+ times": "green"},
+                    }), shading={"Visits per customer": "dep-data",
+                                 "Visited 2+ times": "dep-data",
+                                 "Visited 5+ times": "dep-alt"},
                         fmt={"Active customers": "{:,.0f}",
                              "Visits": "{:,.0f}",
                              "Visits per customer": "{:.2f}",
@@ -423,7 +480,7 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
         gp = q(f"SELECT * FROM dash_retention_gaps"
                f"{_where(scope)} ORDER BY bucket_order")
         if not gp.empty:
-            H("When customers come back")
+            S("When customers come back")
             gp["share"] = gp.gaps / gp.groupby("first_channel").gaps \
                                      .transform("sum")
             fig = px.bar(gp, x="gap_bucket", y="share", color="first_channel",
@@ -441,11 +498,12 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
             "first_store IN (%s)" % ",".join(str(k) for k in keys)
         coh = q("SELECT * FROM dash_retention_cohort" + _where(scope, where))
         if not coh.empty:
-            H("By acquisition cohort")
+            st.divider()
+            S("By acquisition cohort")
             st.caption(
                 "Customers grouped by the month of their first order. Recent "
                 "cohorts have had less time to return, so read down a column "
-                "rather than across — comparing a two-month-old cohort to a "
+                "rather than across \u2014 comparing a two-month-old cohort to a "
                 "year-old one measures elapsed time, not quality."
             )
             g = (coh.groupby(["cohort_month", "first_channel"],
@@ -509,7 +567,7 @@ def render_retention(q, keys, stores, heading=None, table_exists=None,
                         "Days observed": t.days_observed,
                         "Status": np.where(t.accruing, "still accruing",
                                            "90+ days"),
-                    }), shading={"Repeat rate": "blue", "Revenue": "green"},
+                    }), shading={"Repeat rate": "dep-data", "Revenue": "dep-alt"},
                         fmt={"Customers": "{:,.0f}", "Repeat rate": "{:.0%}",
                              "Revenue": "${:,.0f}",
                              "Days observed": "{:,.0f}"})
@@ -530,9 +588,9 @@ Coverage begins at the start of the window shown above, so a customer who
 first shopped before then is attributed to their first observed order, not
 their true first. Cohorts near the start of coverage are affected most.
 
-**Repeat rate** — ever placed a second order. **Sticky rate** — reached five
-or more. **Lifespan** — days from first to last order, which is censored by
-how long we have observed each customer. **Order frequency** — average days
+**Repeat rate** \u2014 ever placed a second order. **Sticky rate** \u2014 reached five
+or more. **Lifespan** \u2014 days from first to last order, which is censored by
+how long we have observed each customer. **Order frequency** \u2014 average days
 between consecutive orders, defined only for customers with two or more.
 
 **The weeks slider does not apply.** Retention is a property of a

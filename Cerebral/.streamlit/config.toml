@@ -1,44 +1,56 @@
-# Cerebral - Streamlit theme
+# Cerebral - Streamlit theme ("Departures" identity)
 # These are the things theme.css cannot reach: base colours, corner radius,
 # the table (dataframe) header and borders, fonts inside canvas widgets, and
 # which toolbar buttons Streamlit shows at all. Keep the colours in sync with
-# the :root block at the top of theme.css.
+# the :root block at the top of theme.css (token names in the remarks).
 
 [theme]
-primaryColor = "#0E7C66"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F6F4"
-textColor = "#4A3B34"
-font = "sans serif"
-codeFont = "monospace"
+base = "light"
+primaryColor = "#FA3200"              # --brand: sliders, toggles, checkboxes, focus
+backgroundColor = "#FBF6EA"           # --paper
+secondaryBackgroundColor = "#F3ECDB"  # --surface-2: wells, input backgrounds
+textColor = "#3D312B"                 # --body
 
-# One radius for the whole app; theme.css uses the same 10px / 7px pair.
+# The font files are loaded by the @import at the top of theme.css; these
+# names make Streamlit use them inside canvas widgets (tables) as well.
+font = "Inter, system-ui, sans-serif"
+codeFont = "'IBM Plex Mono', ui-monospace, monospace"
+headingFont = "'Orpheus Pro', 'Instrument Serif', Georgia, serif"
+
+# theme.css uses the same 10px / 6px pair.
 baseRadius = "0.6rem"
-buttonRadius = "0.45rem"
+buttonRadius = "0.4rem"
 
 # Hairlines and links.
-borderColor = "#DDE3DF"
-linkColor = "#0E7C66"
-codeBackgroundColor = "#EEF3F0"
-codeTextColor = "#067A66"
+borderColor = "#DDD2BF"
+linkColor = "#B8300F"                 # --signal-ink (brand orange, AA on paper)
+codeBackgroundColor = "#F3ECDB"
+codeTextColor = "#2B50AA"             # --accent
 
-# Status colours, matched to --bad / --warn / --accent in theme.css so that
-# st.error, st.warning and st.success sit in the same family as the charts.
-redColor = "#B33218"
-orangeColor = "#B4632B"
-greenColor = "#0E7C66"
-blueColor = "#3B6E8F"
+# Status colours, matched to --bad / --warn / --good / --accent in theme.css
+# so that st.error, st.warning, st.success, st.info and the metric deltas sit
+# in the same family as the charts.
+redColor = "#8E1F2B"
+orangeColor = "#C4860C"
+yellowColor = "#C4860C"
+greenColor = "#1F7A4D"
+blueColor = "#2B50AA"
 
 # st.dataframe is drawn on a canvas, so CSS cannot touch its cells. These
 # are the only handles on it.
-dataframeBorderColor = "#DDE3DF"
-dataframeHeaderBackgroundColor = "#F3F6F4"
+dataframeBorderColor = "#E6DCC9"
+dataframeHeaderBackgroundColor = "#F3ECDB"
 
-# The sidebar is a slightly recessed rail; its widgets stay white.
+# The sidebar is the night rail: --night ground, cream text, dark wells.
 [theme.sidebar]
-backgroundColor = "#F6F8F7"
-secondaryBackgroundColor = "#FFFFFF"
-borderColor = "#DDE3DF"
+backgroundColor = "#15110F"           # --night
+secondaryBackgroundColor = "#241C19"  # --night-2
+textColor = "#FBF6EA"                 # --paper
+borderColor = "#3A2F2A"
+primaryColor = "#FA3200"
+linkColor = "#FF7A52"
+codeBackgroundColor = "#241C19"
+codeTextColor = "#FBF6EA"
 
 [client]
 # "minimal" drops Deploy and the developer menu entries for viewers.

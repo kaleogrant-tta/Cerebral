@@ -37,7 +37,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import charts
+import ui
 from promo_lab_tab import (
+    _card_css, _cards,
     MECHANIC_LABEL, PROMO_TABLES,
     _alert, _base, _base_help, _card, _day, _days_word, _defs, _df, _int, _money, _note,
     _pct, summarise,
@@ -102,36 +104,26 @@ def _store_bars(w: pd.DataFrame, keys, stores, accent: str) -> str:
     rows = []
     for k, v in vals:
         pct = max(2.0, v / top * 100) if v > 0 else 0.0
+        name = stores.get(k, k)
         rows.append(
-            f'<div style="display:grid;grid-template-columns:5.6rem 1fr 2.6rem;align-items:center;'
-            f'gap:.4rem;font-size:.78rem;line-height:1.5;">'
-            f'<span style="color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'
-            f'{_esc(stores.get(k, k))}</span>'
-            f'<span style="background:var(--rule);border-radius:3px;height:.55rem;overflow:hidden;">'
-            f'<span style="display:block;width:{pct:.0f}%;height:100%;background:{accent};"></span></span>'
-            f'<span style="color:var(--ink);text-align:right;font-variant-numeric:tabular-nums;">{_int(v)}</span>'
-            f'</div>')
+            f'<div class="tp-bar"><span title="{_esc(name)}">{_esc(ui.store_code(name) or name)}</span>'
+            f'<span><span style="width:{pct:.0f}%;background:{accent};"></span></span>'
+            f'<span>{_int(v)}</span></div>')
     return "".join(rows)
 
 
 def _tile(label: str, value: str, sub: str | None = None, title: str | None = None) -> str:
     t = f' title="{html.escape(title, quote=True)}"' if title else ""
-    return (
-        f'<div style="min-width:0;"{t}>'
-        f'<div style="font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);'
-        f'line-height:1.25;white-space:nowrap;">{label}</div>'
-        f'<div style="font-size:1.08rem;font-weight:700;color:var(--ink);line-height:1.2;'
-        f'font-variant-numeric:tabular-nums;white-space:nowrap;">{value}</div>'
-        + (f'<div style="font-size:.74rem;color:var(--body);line-height:1.3;">{sub}</div>' if sub else "")
-        + "</div>")
+    return (f'<div class="tp-tile"{t}><small>{label}</small><b>{value}</b>'
+            + (f'<em>{sub}</em>' if sub else "") + "</div>")
 
 
 def _strip_row(s: dict, w: pd.DataFrame, keys, stores, accent: str) -> str:
-    """One active promo as a three-part row: who, the numbers, the stores."""
+    """One active promo as a wide boarding pass: who, the numbers, the stores."""
     takeover = s.get("takeover")
-    tag = f"{_esc(s['brand'])} · {_esc(MECHANIC_LABEL.get(s['mechanic'], s['mechanic']))}"
+    tag = f"{_esc(s['brand'])} \u00b7 {_esc(MECHANIC_LABEL.get(s['mechanic'], s['mechanic']))}"
     if takeover:
-        tag += f" · part of the {_esc(takeover)} takeover"
+        tag += f" \u00b7 part of the {_esc(takeover)} takeover"
     vs_head, vs_sub = _vs_split(s)
     tiles = "".join([
         _tile("Qualifying", _int(s["qualifying"]), f"{_int(s['qual_pd'])} a day" if s["days_in"] else None),
@@ -143,64 +135,102 @@ def _strip_row(s: dict, w: pd.DataFrame, keys, stores, accent: str) -> str:
               _esc(vs_head), _esc(vs_sub) if vs_sub else None, title=_base_help(s)),
     ])
     return (
-        '<div class="tp-row" style="display:grid;grid-template-columns:minmax(12rem,1.3fr) minmax(0,4fr) '
-        'minmax(11rem,1.4fr);gap:1.1rem;align-items:start;background:var(--tint);border:1px solid var(--rule);'
-        f'border-left:4px solid {accent};border-radius:10px;padding:.75rem 1rem;margin:.3rem 0 .55rem 0;">'
-        f'<div style="min-width:0;">'
-        f'<div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);">'
-        f'Running · {_esc(_days_word(s))}</div>'
-        f'<div style="font-size:1.02rem;font-weight:700;color:var(--ink);line-height:1.25;margin:.1rem 0;">'
-        f'{_esc(s["name"])}</div>'
-        f'<div style="font-size:.78rem;color:var(--body);">{_window(s)}<br>{tag}</div>'
+        f'<div class="tp-row pl-card pl-active" style="--pl-tone:{accent};">'
+        f'<div class="tp-who">'
+        f'<div class="pl-card-top"><span class="pl-status"><i></i>Running</span>'
+        f'<span>{_esc(_days_word(s))}</span></div>'
+        f'<div class="pl-card-name">{_esc(s["name"])}</div>'
+        f'<div class="pl-card-meta">{tag}</div>'
+        f'<div class="pl-route"><span>{s["start"]:%b} {s["start"].day}</span><i></i>'
+        f'<span>{s["end"]:%b} {s["end"].day}</span></div>'
         f'</div>'
-        f'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.15fr) minmax(0,1.3fr) minmax(0,2fr);gap:.7rem;min-width:0;">{tiles}</div>'
-        f'<div style="min-width:0;"><div style="font-size:.68rem;text-transform:uppercase;letter-spacing:.07em;'
-        f'color:var(--muted);margin-bottom:.15rem;">Qualifying by store</div>{_store_bars(w, keys, stores, accent)}</div>'
+        f'<div class="tp-tiles">{tiles}</div>'
+        f'<div class="tp-stores"><small>Qualifying by store</small>{_store_bars(w, keys, stores, accent)}</div>'
         '</div>')
 
 
 _STRIP_CSS = """
-<style>
-@media (max-width: 1000px) {
-  .tp-row { grid-template-columns: 1fr !important; }
-  .tp-row > div:nth-child(2) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+<style data-cb>
+.tp-row.pl-card { display: grid; grid-template-columns: minmax(15rem, 1.45fr) minmax(0, 2.7fr) minmax(10rem, 1.1fr);
+  align-items: stretch; margin: .35rem 0 .7rem; }
+.tp-who { min-width: 0; padding: .75rem 1rem .75rem 1.05rem; }
+.tp-who .pl-card-name { min-height: 0; }
+.tp-tiles { min-width: 0; display: grid; align-content: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem 1.1rem; padding: .75rem 1.1rem; border-left: 1.5px dashed var(--rule, #D9CDB8); position: relative; }
+.tp-tiles::before, .tp-tiles::after { content: ""; position: absolute; left: -8px; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--paper, #FBF6EA); box-shadow: inset 0 0 0 1px var(--rule, #D9CDB8); }
+.tp-tiles::before { top: -8px; clip-path: inset(50% 0 0 0); }
+.tp-tiles::after { bottom: -8px; clip-path: inset(0 0 50% 0); }
+.tp-tile { min-width: 0; }
+.tp-tile small, .tp-stores > small { display: block; font: 500 .62rem/1.3 var(--font-mono, 'IBM Plex Mono', monospace);
+  letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #74655A); white-space: nowrap; }
+.tp-tile b { display: block; margin-top: .1rem; font: 600 1.12rem/1.2 var(--font-mono, 'IBM Plex Mono', monospace);
+  letter-spacing: -.03em; color: var(--ink, #1D1512); white-space: nowrap; }
+.tp-tile em { display: block; font: 400 .72rem/1.3 var(--font-body, 'Inter', sans-serif); font-style: normal; color: var(--body, #3D312B); }
+.tp-tile[title] small { text-decoration: underline dotted var(--rule, #D9CDB8); text-underline-offset: 3px; cursor: help; }
+.tp-stores { min-width: 0; padding: .75rem 1rem .75rem .9rem; border-left: 1px solid var(--rule, #D9CDB8); }
+.tp-stores > small { margin-bottom: .25rem; }
+.tp-bar { display: grid; grid-template-columns: 2.6rem 1fr 2.4rem; align-items: center; gap: .4rem;
+  font: 500 .72rem/1.6 var(--font-mono, 'IBM Plex Mono', monospace); }
+.tp-bar > span:first-child { color: var(--muted, #74655A); letter-spacing: .04em; }
+.tp-bar > span:nth-child(2) { height: .5rem; border-radius: 3px; background: color-mix(in srgb, var(--rule, #D9CDB8) 60%, transparent); overflow: hidden; }
+.tp-bar > span:nth-child(2) > span { display: block; height: 100%; border-radius: 3px; }
+.tp-bar > span:last-child { color: var(--ink, #1D1512); text-align: right; font-weight: 600; }
+@media (max-width: 1180px) {
+  .tp-row.pl-card { grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.2fr); }
+  .tp-stores { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--rule, #D9CDB8); }
+}
+@media (max-width: 760px) {
+  .tp-row.pl-card { grid-template-columns: 1fr; }
+  .tp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); border-left: 0; border-top: 1.5px dashed var(--rule, #D9CDB8); }
+  .tp-tiles::before, .tp-tiles::after { top: -8px; bottom: auto; }
+  .tp-tiles::before { left: -8px; clip-path: inset(0 0 0 50%); }
+  .tp-tiles::after { left: auto; right: -8px; clip-path: inset(0 50% 0 0); }
 }
 </style>
 """
 
 
 # ---------------------------------------------------------------- the strip
-def render_current_promos(q, keys, stores, table_exists=None, accent="#2F6F4F",
-                          warn="#B4632B", bad="#9E3B32", series=None) -> None:
+def render_current_promos(q, keys, stores, table_exists=None, accent=None,
+                          warn=None, bad=None, series=None) -> None:
     """Compact 'Promos running now' strip for the top of the Takeovers tab."""
+    accent = accent or charts.color("accent")
+    warn = warn or charts.color("warn")
+    bad = bad or charts.color("bad")
     keys = [int(k) for k in (keys or list(stores))]
     st.markdown("##### Promos running now")
     if not _have_tables(table_exists):
-        st.info("Promo tracking arrives with the next data refresh — the published file does not "
-                "carry the promo tables (dash_promo_*) yet. Run publish_promo.py after publish.py.")
+        ui.empty("Promo tracking arrives with the next data refresh \u2014 the published file does not "
+                 "carry the promo tables (dash_promo_*) yet. Run publish_promo.py after publish.py.",
+                 title="No promo tracking yet")
         return
     defs, d, b = _load(q, keys)
     if defs.empty:
-        st.info("No promos in the calendar yet — add one to promos.py.")
+        ui.empty("No promos in the calendar yet \u2014 add one to promos.py.", title="No promos yet")
         return
     last = defs.last_day.max()
     active = defs[defs.status == "active"].sort_values("start", ascending=False)
     soon = defs[(defs.status == "upcoming")
                 & (defs.start <= last + dt.timedelta(days=SOON_DAYS))].sort_values("start")
 
-    _note("Every offer in the calendar that is open at the selected stores, whichever programme it "
+    how = ("Every offer in the calendar that is open at the selected stores, whichever programme it "
           "belongs to. <b>Qualifying</b> = the basket looks like the offer; <b>applied</b> = the price, "
           "or the till discount on the basket, shows the deal was given (an estimate); <b>vs run-up</b> = "
           "qualifying baskets a day against the clean days before the window — days under another offer "
           "on the same brand are left out (hover the tile for what was used) — with the brand's daily "
           f"sales change beside it. Data through "
           f"{last:%b} {last.day}. "
-          f'<a href="{PROMO_LAB_HREF}" target="_self">Open Promo Lab</a> for the day-by-day view, '
+          'Open <b>Promo Lab</b> (beside Takeovers in the menu above) for the day-by-day view, '
           "goals and the designer.")
+    st.caption(f"Every offer in the calendar that is open at the selected stores, whichever programme it "
+               f"belongs to. Data through {last:%b} {last.day}.")
+    _card_css()
     st.markdown(_STRIP_CSS, unsafe_allow_html=True)
 
     if active.empty:
-        st.caption("Nothing is running right now.")
+        ui.empty("Nothing is running right now.", title="No promos running")
     for _, defn in active.iterrows():
         pid = defn.promo_id
         s = summarise(pid, d, b, defn)
@@ -217,6 +247,8 @@ def render_current_promos(q, keys, stores, table_exists=None, accent="#2F6F4F",
         _note("Starting soon: " + " · ".join(bits) + ".")
     elif active.empty:
         _note(f"Nothing in the calendar starts in the next {SOON_DAYS} days either.")
+    with st.expander("How to read these promo rows"):
+        _note(how)
 
 
 # ---------------------------------------------------------------- the offers
@@ -249,12 +281,12 @@ def _stacked_chart(offers: pd.DataFrame, d: pd.DataFrame, tk: dict, last: dt.dat
                           fillcolor=charts._rgba(colour, 0.07), line_width=0)
             if lo > tk_start:
                 fig.add_vline(x=pd.Timestamp(lo) - pd.Timedelta(hours=12),
-                              line=dict(color="#8a8a8a", dash="dot", width=1))
+                              line=dict(color=charts.color("muted"), dash="dot", width=1))
             fig.add_annotation(x=pd.Timestamp(lo) + (pd.Timestamp(hi) - pd.Timestamp(lo)) / 2, y=1.02,
                                yref="paper", text=f"<b>{_esc(_short(o['name'], 34))}</b>", showarrow=False,
                                font=dict(size=11, color=colour), xanchor="center", yanchor="bottom")
     if not drew:
-        st.caption("No qualifying baskets to chart for these offers at the selected stores yet.")
+        ui.empty("No qualifying baskets to chart for these offers at the selected stores yet.")
         return
     fig.update_layout(barmode="stack", xaxis_title="", yaxis_title="Qualifying baskets per day",
                       legend=dict(orientation="h", yanchor="bottom", y=-0.25, xanchor="left", x=0,
@@ -310,24 +342,28 @@ def _offer_alerts(summaries: list[dict]) -> list[tuple[str, str]]:
     return out
 
 
-def render_takeover_offers(q, keys, stores, tk: dict, table_exists=None, accent="#2F6F4F",
-                           warn="#B4632B", bad="#9E3B32", series=None) -> None:
+def render_takeover_offers(q, keys, stores, tk: dict, table_exists=None, accent=None,
+                           warn=None, bad=None, series=None) -> None:
     """'Offers inside this takeover' for the selected takeover's detail view."""
     if not _have_tables(table_exists):
         return                                  # the strip above already said so
+    accent = accent or charts.color("accent")
+    warn = warn or charts.color("warn")
+    bad = bad or charts.color("bad")
     keys = [int(k) for k in (keys or list(stores))]
-    series = series or [accent, warn, "#3B6E8F", "#8A5A9E", "#A8913C", "#6E7F8D"]
+    series = series or [accent, warn] + [charts.color(f"series-{i}") for i in (3, 5, 7, 9)]
     defs, d, b = _load(q, keys)
     if defs.empty:
         return
     offers = defs[defs.takeover.fillna("") == tk["name"]].sort_values("start")
     st.markdown("##### Offers inside this takeover")
     if offers.empty:
-        st.caption("No basket-detected offers are attached to this takeover in promos.py.")
+        ui.empty("No basket-detected offers are attached to this takeover in promos.py.",
+                 title="No offers attached")
         return
     last = defs.last_day.max()
     n = len(offers)
-    _note(f"{n} offer{'s' if n != 1 else ''} ran inside the {_esc(tk['name'])} window, read from the baskets "
+    how = (f"{n} offer{'s' if n != 1 else ''} ran inside the {_esc(tk['name'])} window, read from the baskets "
           "(there are no promo codes in the sales data). <b>Qualifying</b> = the basket looks like the "
           "offer; <b>applied</b> = the price, or the till discount on the basket, shows the deal was "
           "given (an estimate). \"vs the N clean days before\" compares qualifying baskets a day with the "
@@ -335,24 +371,23 @@ def render_takeover_offers(q, keys, stores, tk: dict, table_exists=None, accent=
           "offers follow each other the comparison reaches back to before the first one (hover the label "
           "on a card for what was used).")
 
-    summaries = []
-    cols = st.columns(min(n, 3))
-    for i, (_, defn) in enumerate(offers.iterrows()):
-        s = summarise(defn.promo_id, d, b, defn)
-        summaries.append(s)
-        with cols[i % len(cols)]:
-            st.markdown(_card(s, accent, warn), unsafe_allow_html=True)
+    st.caption(f"{n} offer{'s' if n != 1 else ''} ran inside the {tk['name']} window, read from the baskets "
+               "(there are no promo codes in the sales data).")
+    summaries = [summarise(defn.promo_id, d, b, defn) for _, defn in offers.iterrows()]
+    _cards(summaries, accent, warn)
+    with st.expander("How to read these cards"):
+        _note(how)
 
     for html_, tone in _offer_alerts(summaries):
         _alert(html_, tone)
 
-    st.markdown("**Qualifying baskets a day, offer by offer**")
+    st.markdown("###### Qualifying baskets a day, offer by offer")
     _stacked_chart(offers, d, tk, last, series, key=f"tko_stack_{tk['name']}")
     _note("One colour per offer, stacked, across the whole takeover; the dotted lines are where one "
           "offer hands over to the next. Days before the takeover are not shown. Gift offers count "
           "baskets holding the brand — the free item itself is tracked in the GWP section below.")
 
-    st.markdown("**Store by store**")
+    st.markdown("###### Store by store")
     tbl = _store_table(offers, d, keys, stores)
     _df(tbl, {
         "Qualifying": st.column_config.NumberColumn(format="localized"),
@@ -364,5 +399,5 @@ def render_takeover_offers(q, keys, stores, tk: dict, table_exists=None, accent=
             format="%d", help="Baskets one step short of the offer (one unit short, or under the spend bar)."),
     })
     _note("Applied % is blank for gift-with-purchase offers. "
-          f'<a href="{PROMO_LAB_HREF}" target="_self">Promo Lab</a> has each offer day by day, who bought '
+          '<b>Promo Lab</b> (beside Takeovers in the menu above) has each offer day by day, who bought '
           "it and what else was in the basket.")

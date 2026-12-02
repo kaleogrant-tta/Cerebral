@@ -132,6 +132,25 @@ def find_pills(at):
     return None
 
 
+# Grouped navigation (two rows of pills): the top row has key "nav_group",
+# and the row under it, with that group's sections, a key starting "nav_sec_".
+GROUP_KEY, SECTION_KEY_PREFIX = "nav_group", "nav_sec_"
+
+
+def find_group_pills(at):
+    for g in at.get("button_group"):
+        if getattr(g, "key", None) == GROUP_KEY:
+            return g
+    return None
+
+
+def find_section_pills(at):
+    for g in at.get("button_group"):
+        if str(getattr(g, "key", "") or "").startswith(SECTION_KEY_PREFIX):
+            return g
+    return None
+
+
 def run(at):
     CURRENT_CACHE_CLEAR()
     at.run()
@@ -264,7 +283,37 @@ def main() -> int:
         nonlocal failed
         rows: list[dict] = []
         pills = find_pills(at)
-        if at.tabs and not pills:
+        group_pills = find_group_pills(at)
+        if group_pills is not None:
+            # ---- grouped layout: pick each group, then each of its sections
+            groups = list(group_pills.options)
+            only = {s.strip().lower() for s in a.only.split(",")} if a.only else None
+            plan = []                               # (group, section key or None, label)
+            for g in groups:
+                at.session_state[GROUP_KEY] = g
+                run(at)
+                sub = find_section_pills(at)
+                if sub is None:                     # a group with one section has no second row
+                    try:                            # ...so name it by the section the app says is open
+                        name = at.session_state["section"]
+                    except Exception:
+                        name = g
+                    plan.append((g, None, name))
+                else:
+                    plan.extend((g, sub.key, lab) for lab in list(sub.options))
+            print(f"Layout: grouped pill navigation ({len(groups)} groups, {len(plan)} sections)")
+            for g, key, lab in plan:
+                if only and lab.lower() not in only:
+                    continue
+                CURRENT["section"] = f"{tag}{lab}"
+                at.session_state[GROUP_KEY] = g
+                if key:
+                    at.session_state[key] = lab
+                t1 = time.time()
+                run(at)
+                print(f"  ran {g + ' / ' + lab:<34} {time.time() - t1:5.1f}s", flush=True)
+                summarise(lab, at, at.main, a.verbose, rows)
+        elif at.tabs and not pills:
             # ---- legacy layout: every tab renders on every run
             print(f"Layout: st.tabs ({len(at.tabs)} tabs)")
             for t in at.tabs:

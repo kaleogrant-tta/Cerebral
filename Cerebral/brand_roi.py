@@ -70,6 +70,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 import charts
+import ui
 
 # Brands below this in windowed net sales are noise: a handful of units,
 # a margin rate that swings on rounding, and no promo would ever be built
@@ -271,7 +272,7 @@ def _breakeven_curve(row: pd.Series, reach: float, depth: float,
     depths = np.arange(DEPTH_MIN, DEPTH_MAX + 0.5, 0.5) / 100.0
     req = np.where(depths < m, (reach * depths) / (m - depths), np.nan)
 
-    line = accent or "#2E7D74"
+    line = accent or charts.color("accent")
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=depths * 100, y=req * 100, mode="lines",
@@ -279,7 +280,8 @@ def _breakeven_curve(row: pd.Series, reach: float, depth: float,
         hovertemplate="Discount %{x:.0f}%<br>Needs %{y:,.0f}% more units<extra></extra>"))
     fig.add_trace(go.Scatter(
         x=[depth * 100], y=[lift * 100], mode="markers",
-        marker=dict(color="#B4472F", size=13, symbol="diamond"),
+        marker=dict(color=charts.color("warn"), size=13, symbol="diamond",
+                    line=dict(color=charts.color("ink"), width=1)),
         name="What you are assuming",
         hovertemplate="Your plan: %{x:.0f}% off, %{y:,.0f}% more units<extra></extra>"))
 
@@ -301,14 +303,14 @@ def render_brand_roi(q, keys, stores, heading=None, table_exists=None,
         st.markdown(f"#### {title}")
 
     if table_exists and not table_exists("dash_bei"):
-        st.info("dash_bei is not in the published database. Run publish.py "
-                "to build it, then reload.")
+        ui.empty("dash_bei is not in the published database. Run publish.py "
+                 "to build it, then reload.", title="No brand data yet")
         return
 
     bei = _load_bei(q, keys)
     if bei.empty:
-        st.info("No brands clear the reporting threshold for the selected "
-                "stores.")
+        ui.empty("No brands clear the reporting threshold for the selected "
+                 "stores.")
         return
 
     window = int(bei["window_days"].iloc[0] or 0)
@@ -364,7 +366,7 @@ def render_brand_roi(q, keys, stores, heading=None, table_exists=None,
     sim = simulate(float(row["net"]), m, depth, reach, lift)
 
     # --------------------------------------------------------- the verdict
-    st.markdown("### The number that decides it")
+    st.markdown("##### The number that decides it")
 
     if sim["sells_below_cost"]:
         st.error(
@@ -382,13 +384,14 @@ def render_brand_roi(q, keys, stores, heading=None, table_exists=None,
             f"{_pct(abs(gap), 0)} "
             f"{'above' if gap >= 0 else 'short of'} the line.")
 
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Margin change", _signed(sim["d_margin"]))
-    k2.metric("Net sales change", _signed(sim["d_net"]))
-    k3.metric("Discount spend", _money(sim["spend"]))
-    k4.metric("Margin rate after",
-              "—" if sim["new_net"] <= 0
-              else _pct(sim["new_margin"] / sim["new_net"]))
+    ui.kpi_row([
+        ui.kpi("Margin change", _signed(sim["d_margin"])),
+        ui.kpi("Net sales change", _signed(sim["d_net"])),
+        ui.kpi("Discount spend", _money(sim["spend"])),
+        ui.kpi("Margin rate after",
+               "\u2014" if sim["new_net"] <= 0
+               else _pct(sim["new_margin"] / sim["new_net"])),
+    ])
 
     _note(
         "<b>Margin change</b> is the only line that matters. Net sales "
@@ -397,7 +400,7 @@ def render_brand_roi(q, keys, stores, heading=None, table_exists=None,
 
     # -------------------------------------------------------- the mix
     if len(detail) > 1:
-        st.markdown("### The blend hides the answer")
+        st.markdown("##### The blend hides the answer")
         mix = detail.copy()
         mix["breakeven"] = np.where(
             mix["margin_rate"] > depth,
@@ -435,7 +438,7 @@ def render_brand_roi(q, keys, stores, heading=None, table_exists=None,
                 + ". Fix that before modelling a markdown on it.")
 
     # ------------------------------------------------------------- the P&L
-    st.markdown("### Where the money moves")
+    st.markdown("##### Where the money moves")
     pnl = pd.DataFrame({
         "": ["Net sales", "Cost of goods", "Margin dollars",
              "Margin rate", "Discount given"],
@@ -455,7 +458,7 @@ def render_brand_roi(q, keys, stores, heading=None, table_exists=None,
     st.dataframe(pnl, hide_index=True, use_container_width=True)
 
     # ------------------------------------------------------------- curve
-    st.markdown("### How the bar moves with depth")
+    st.markdown("##### How the bar moves with depth")
     charts.show(_breakeven_curve(row, reach, depth, lift, accent),
                 key="broi_breakeven", kind="curve")
     _note(
@@ -465,17 +468,18 @@ def render_brand_roi(q, keys, stores, heading=None, table_exists=None,
         "thin-margin brands rarely recover.")
 
     # -------------------------------------------------------- feasibility
-    st.markdown("### Can the shelf even supply it?")
+    st.markdown("##### Can the shelf even supply it?")
     base_units = float(row["units"])
     extra_units = base_units * lift
     qoh = float(row["qoh"] or 0)
     dos = float(row["dos"]) if pd.notna(row["dos"]) else np.nan
 
-    f1, f2, f3 = st.columns(3)
-    f1.metric("Extra units needed", f"{extra_units:,.0f}",
-              help=f"On top of {base_units:,.0f} in the window.")
-    f2.metric("On hand now", f"{qoh:,.0f}")
-    f3.metric("Days of supply", "—" if np.isnan(dos) else f"{dos:,.0f}")
+    ui.kpi_row([
+        ui.kpi("Extra units needed", f"{extra_units:,.0f}",
+               help=f"On top of {base_units:,.0f} in the window."),
+        ui.kpi("On hand now", f"{qoh:,.0f}"),
+        ui.kpi("Days of supply", "\u2014" if np.isnan(dos) else f"{dos:,.0f}"),
+    ])
 
     if qoh > 0 and extra_units > qoh:
         st.warning(
@@ -493,10 +497,11 @@ def render_brand_roi(q, keys, stores, heading=None, table_exists=None,
     # ---------------------------------------------------- realized anchor
     realized = _load_realized(q, keys, brand)
     if realized and realized["rate"] == realized["rate"]:
-        st.markdown("### What this brand already gets")
-        a1, a2 = st.columns(2)
-        a1.metric("Discount rate today", _pct(realized["rate"]))
-        a2.metric("Baskets containing it", f"{realized['baskets']:,.0f}")
+        st.markdown("##### What this brand already gets")
+        ui.kpi_row([
+            ui.kpi("Discount rate today", _pct(realized["rate"])),
+            ui.kpi("Baskets containing it", f"{realized['baskets']:,.0f}"),
+        ])
         _note(
             "<b>Directional only.</b> The till records a discount against "
             "the whole basket, not the line, so a single-brand offer inside "
@@ -507,15 +512,16 @@ def render_brand_roi(q, keys, stores, heading=None, table_exists=None,
     # -------------------------------------------------------- did it stick
     cohort = _load_cohort(q, keys, brand)
     if cohort is not None and float(cohort["customers"].sum() or 0) > 0:
-        st.markdown("### Did buyers of this brand come back?")
+        st.markdown("##### Did buyers of this brand come back?")
         tot = cohort[["customers", "repeat_buyers", "churned_60"]].astype(float).sum()
         repeat = tot["repeat_buyers"] / tot["customers"]
         churn60 = tot["churned_60"] / tot["customers"]
         if len(cohort) == 1:
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Buyers", f"{tot['customers']:,.0f}")
-            c2.metric("Came back", _pct(repeat))
-            c3.metric("Gone at 60 days", _pct(churn60))
+            ui.kpi_row([
+                ui.kpi("Buyers", f"{tot['customers']:,.0f}"),
+                ui.kpi("Came back", _pct(repeat)),
+                ui.kpi("Gone at 60 days", _pct(churn60)),
+            ])
         else:
             rows = []
             for _, r in cohort.iterrows():

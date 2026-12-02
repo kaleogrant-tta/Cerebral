@@ -355,15 +355,16 @@ SECTIONS: dict[str, str] = {
 
     "control_chart":
         "The shaded band is the normal range based on the last 13 weeks. The "
-        "green line is what actually happened. Circled points fell outside "
+        "blue line is what actually happened. Circled points fell outside "
         "normal.\n\n"
         "One point outside the band is worth a look. Ten consecutive weeks "
         "on one side matters more, even if every point stays inside — that is "
         "a trend rather than a bad week.",
 
     "channel_grid":
-        "Green means the category sells disproportionately well in that "
-        "channel; red means disproportionately poorly. 100 is neutral. Red in "
+        "Each number is an index, and 100 is neutral. Above 100 (shaded "
+        "green) the category sells disproportionately well in that channel; "
+        "below 100 (shaded dark red) disproportionately poorly. A low number in "
         "an online channel is often a menu placement issue rather than weak "
         "demand — worth checking position and imagery before concluding "
         "customers do not want it.",

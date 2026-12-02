@@ -72,6 +72,7 @@ import streamlit as st
 
 import charts
 import promos
+import ui
 import promo_calendar
 from channel_promo import render_channel_promo
 from promo_calendar import render_promo_calendar
@@ -358,38 +359,158 @@ def _vs_text(s: dict) -> str:
 
 
 # ---------------------------------------------------------------- live board
-def _card(s: dict, accent: str, warn: str) -> str:
+# Promo cards are small boarding passes: status line like a departures board
+# (word + lamp, so status is never colour alone), the offer as the destination,
+# the window as the route, two headline numbers above a perforation, then the
+# detail rows. Classes start with pl-; the <style> carries data-cb so ui.py's
+# own rule keeps the element from taking room on the page.
+_CARD_CSS = """
+<style data-cb>
+.pl-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+  gap: .9rem; margin: .25rem 0 1rem; }
+.pl-cards--few { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 26rem)); }
+.pl-card { position: relative; display: flex; flex-direction: column; min-width: 0;
+  background: var(--card, #FFFDF7); border: 1px solid var(--rule, #D9CDB8); border-radius: 10px;
+  box-shadow: 0 1px 0 rgba(29, 21, 18, .04), 0 6px 16px -12px rgba(29, 21, 18, .35);
+  transition: box-shadow 200ms ease-out, border-color 200ms ease-out; }
+.pl-card:hover { border-color: #B7A996; box-shadow: 0 1px 0 rgba(29, 21, 18, .05), 0 12px 22px -14px rgba(29, 21, 18, .5); }
+.pl-card::before { content: ""; position: absolute; left: -1px; top: 10px; bottom: 10px; width: 3px;
+  border-radius: 0 3px 3px 0; background: var(--pl-tone, var(--accent, #2B50AA)); }
+.pl-card-head { padding: .75rem 1rem .65rem 1.05rem; }
+.pl-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem;
+  font: 500 .68rem/1.3 var(--font-mono, 'IBM Plex Mono', monospace); letter-spacing: .06em;
+  text-transform: uppercase; color: var(--muted, #74655A); }
+.pl-status { display: inline-flex; align-items: center; gap: .4rem; color: var(--ink, #1D1512); font-weight: 600; }
+.pl-status i { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--pl-tone, var(--accent, #2B50AA)); }
+.pl-upcoming .pl-status i { background: transparent; box-shadow: inset 0 0 0 2px var(--pl-tone, var(--warn, #C4860C)); }
+.pl-done .pl-status i { border-radius: 1px; }
+.pl-card-name { min-height: 2.28em; margin: .32rem 0 .22rem; font: italic 400 1.34rem/1.14 var(--font-display, 'Instrument Serif', Georgia, serif);
+  letter-spacing: -.005em; color: var(--ink, #1D1512); }
+.pl-card-meta { font: 400 .8rem/1.4 var(--font-body, 'Inter', sans-serif); color: var(--body, #3D312B); }
+.pl-route { display: flex; align-items: center; gap: .55rem; margin-top: .5rem;
+  font: 600 .76rem/1.2 var(--font-mono, 'IBM Plex Mono', monospace); letter-spacing: .05em;
+  text-transform: uppercase; color: var(--ink, #1D1512); white-space: nowrap; }
+.pl-route i { flex: 1; min-width: 1rem; height: 0; border-top: 1.5px dashed var(--rule, #D9CDB8); }
+.pl-route i + span::before { content: "\\203A"; margin: 0 .45rem 0 -.35rem; color: var(--muted, #74655A); font-weight: 400; }
+.pl-perf { position: relative; border-top: 1.5px dashed var(--rule, #D9CDB8); }
+.pl-perf::before, .pl-perf::after { content: ""; position: absolute; top: -8px; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--paper, #FBF6EA); box-shadow: inset 0 0 0 1px var(--rule, #D9CDB8); }
+.pl-perf::before { left: -8px; clip-path: inset(0 0 0 50%); }
+.pl-perf::after { right: -8px; clip-path: inset(0 50% 0 0); }
+.pl-hero { display: grid; grid-template-columns: 1fr 1fr; }
+.pl-hero > div { min-width: 0; padding: .6rem 1rem .55rem 1.05rem; }
+.pl-hero > div + div { border-left: 1px solid var(--rule, #D9CDB8); padding-left: .9rem; }
+.pl-hero small { display: block; font: 500 .64rem/1.3 var(--font-mono, 'IBM Plex Mono', monospace);
+  letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #74655A); }
+.pl-hero b { display: block; margin-top: .1rem; font: 600 1.45rem/1.15 var(--font-mono, 'IBM Plex Mono', monospace);
+  letter-spacing: -.03em; color: var(--ink, #1D1512); white-space: nowrap; }
+.pl-hero em { display: block; font: 400 .72rem/1.3 var(--font-body, 'Inter', sans-serif); font-style: normal; color: var(--muted, #74655A); }
+.pl-rows { margin-top: auto; padding: .2rem 1rem .7rem 1.05rem; border-top: 1px solid var(--rule, #D9CDB8); }
+.pl-perf.pl-rows { margin-top: 0; padding-top: .45rem; border-top: 1.5px dashed var(--rule, #D9CDB8); }
+.pl-rows > div { display: flex; justify-content: space-between; gap: .7rem; padding: .24rem 0;
+  font: 400 .82rem/1.35 var(--font-body, 'Inter', sans-serif);
+  border-top: 1px solid color-mix(in srgb, var(--rule, #D9CDB8) 55%, transparent); }
+.pl-rows > div:first-child { border-top: 0; }
+.pl-rows > div > span:first-child { color: var(--muted, #74655A); }
+.pl-rows > div > span:last-child { color: var(--ink, #1D1512); text-align: right; font-variant-numeric: tabular-nums; }
+.pl-rows [title] { text-decoration: underline dotted var(--rule, #D9CDB8); text-underline-offset: 3px; cursor: help; }
+
+/* ideas: numbered slips */
+.pl-idea { position: relative; display: grid; grid-template-columns: 3.1rem 1fr; margin: .5rem 0;
+  background: var(--card, #FFFDF7); border: 1px solid var(--rule, #D9CDB8); border-radius: 10px; }
+.pl-idea-n { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: .1rem;
+  padding: .7rem 0 .6rem; border-right: 1.5px dashed var(--rule, #D9CDB8);
+  font: 600 1.15rem/1 var(--font-mono, 'IBM Plex Mono', monospace); color: var(--ink, #1D1512); }
+.pl-idea-n small { font: 500 .56rem/1.2 var(--font-mono, 'IBM Plex Mono', monospace); letter-spacing: .08em; color: var(--muted, #74655A); }
+.pl-idea-b { min-width: 0; padding: .65rem 1rem .7rem .95rem; }
+.pl-idea-k { display: flex; flex-wrap: wrap; gap: .15rem .7rem; font: 500 .66rem/1.35 var(--font-mono, 'IBM Plex Mono', monospace);
+  letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #74655A); }
+.pl-conf { color: var(--ink, #1D1512); font-weight: 600; }
+.pl-conf::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .35rem; border-radius: 50%;
+  background: var(--pl-tone, var(--muted, #74655A)); vertical-align: .02em; }
+.pl-conf--fair::before { background: linear-gradient(90deg, var(--pl-tone) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--pl-tone); }
+.pl-conf--thin::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--pl-tone); }
+.pl-idea-t { margin: .2rem 0 .3rem; font: italic 400 1.28rem/1.15 var(--font-display, 'Instrument Serif', Georgia, serif); color: var(--ink, #1D1512); }
+.pl-idea-e { font: 400 .88rem/1.5 var(--font-body, 'Inter', sans-serif); color: var(--body, #3D312B); }
+.pl-idea-o { margin-top: .35rem; font: 400 .86rem/1.45 var(--font-body, 'Inter', sans-serif); color: var(--ink, #1D1512); }
+.pl-idea-o span { color: var(--muted, #74655A); }
+.pl-idea-f { display: flex; flex-wrap: wrap; gap: .2rem 1.6rem; margin-top: .45rem; padding-top: .4rem;
+  border-top: 1px solid color-mix(in srgb, var(--rule, #D9CDB8) 55%, transparent);
+  font: 400 .78rem/1.4 var(--font-body, 'Inter', sans-serif); color: var(--muted, #74655A); }
+.pl-idea-f b { font: 600 .9rem/1.3 var(--font-mono, 'IBM Plex Mono', monospace); color: var(--ink, #1D1512); margin-left: .3rem; }
+@media (max-width: 640px) { .pl-card-name { min-height: 0; } }
+@media (max-width: 520px) {
+  .pl-idea { grid-template-columns: 2.3rem 1fr; }
+  .pl-hero b { font-size: 1.25rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes pl-rise { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+  .pl-card, .pl-idea { animation: pl-rise 380ms cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--k, 0) * 60ms); }
+}
+</style>
+"""
+
+
+def _card_css() -> None:
+    """Stylesheet for the promo cards and idea slips; cheap to send again."""
+    ui.inject_css()
+    st.markdown(_CARD_CSS, unsafe_allow_html=True)
+
+
+def _card(s: dict, accent: str, warn: str, k: int = 0) -> str:
     status_word = {"active": "Running", "upcoming": "Coming up", "done": "Finished"}[s["status"]]
     tone = accent if s["status"] == "active" else ("var(--muted)" if s["status"] == "done" else warn)
     applied = ("n/a (gift tracked on Takeovers)" if s["applied"] is None
-               else (_pct(s["applied_pct"]) if s["qualifying"] else "—"))
+               else (_pct(s["applied_pct"]) if s["qualifying"] else "\u2014"))
     rows = [
-        ("Qualifying baskets", _int(s["qualifying"])),
-        ("Applied", applied),
         ("Brand units / net", f"{_int(s['units'])} / {_money(s['net'])}"),
         ("Est. discount", _money(s["est"])),
         (f'<span title="{html.escape(_base_help(s), quote=True)}">{_base_label(s)}</span>', _vs_text(s)),
-        ("New-customer share", f"{_pct(s['new_share'])} of known buyers" if np.isfinite(s["new_share"]) else "—"),
+        ("New-customer share", f"{_pct(s['new_share'])} of known buyers" if np.isfinite(s["new_share"]) else "\u2014"),
     ]
+    hero = ""
     if s["status"] == "upcoming":
         n = s.get("base_days") or 0
-        rows = [("Qualifying so far", "nothing yet — window not open"),
+        rows = [("Qualifying so far", "nothing yet \u2014 window not open"),
                 ("Run-up brand sales", f"{_int(s['pre_units'])} units / {_money(s['pre_net'])} in the "
                                        f"{n} day{'s' if n != 1 else ''} before" if n else "no run-up days in the data")]
-    body = "".join(
-        f'<div style="display:flex;justify-content:space-between;gap:.6rem;font-size:.84rem;'
-        f'padding:.12rem 0;border-top:1px solid var(--rule);"><span style="color:var(--muted);">{k}</span>'
-        f'<span style="color:var(--ink);text-align:right;">{v}</span></div>' for k, v in rows)
+    else:
+        # the gift line is long: it goes back to a row so the big figure stays a figure
+        if s["applied"] is None:
+            rows.insert(0, ("Applied", applied))
+            second = ("Brand net", _money(s["net"]), "")
+        else:
+            second = ("Applied", applied, "of qualifying")
+        hero = ('<div class="pl-hero pl-perf">'
+                f'<div><small>Qualifying baskets</small><b>{_int(s["qualifying"])}</b></div>'
+                f'<div><small>{second[0]}</small><b>{second[1]}</b>'
+                + (f'<em>{second[2]}</em>' if second[2] else "") + '</div></div>')
+    body = "".join(f'<div><span>{k_}</span><span>{v}</span></div>' for k_, v in rows)
+    cls = {"active": "pl-active", "upcoming": "pl-upcoming", "done": "pl-done"}[s["status"]]
     return (
-        f'<div style="background:var(--tint);border:1px solid var(--rule);border-left:4px solid {tone};'
-        f'border-radius:10px;padding:.8rem 1rem;margin:.3rem 0 .8rem 0;">'
-        f'<div style="font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);">'
-        f'{status_word} · {_days_word(s)}</div>'
-        f'<div style="font-size:1.05rem;font-weight:700;color:var(--ink);line-height:1.25;margin:.15rem 0 .1rem 0;">'
-        f'{s["name"]}</div>'
-        f'<div style="font-size:.8rem;color:var(--body);margin-bottom:.4rem;">{s["brand"]} · '
-        f'{s["start"]:%b} {s["start"].day} – {s["end"]:%b} {s["end"].day} · {MECHANIC_LABEL.get(s["mechanic"], s["mechanic"])}</div>'
-        f'{body}</div>')
+        f'<div class="pl-card {cls}" style="--pl-tone:{tone};--k:{int(k)}">'
+        f'<div class="pl-card-head">'
+        f'<div class="pl-card-top"><span class="pl-status"><i></i>{status_word}</span>'
+        f'<span>{html.escape(_days_word(s))}</span></div>'
+        f'<div class="pl-card-name">{html.escape(str(s["name"]))}</div>'
+        f'<div class="pl-card-meta">{html.escape(str(s["brand"]))} \u00b7 '
+        f'{html.escape(MECHANIC_LABEL.get(s["mechanic"], s["mechanic"]))}</div>'
+        f'<div class="pl-route"><span>{s["start"]:%b} {s["start"].day}</span><i></i>'
+        f'<span>{s["end"]:%b} {s["end"].day}</span></div>'
+        f'</div>{hero}'
+        f'<div class="pl-rows{"" if hero else " pl-perf"}">{body}</div></div>')
+
+
+def _cards(summaries: list[dict], accent: str, warn: str) -> None:
+    """All the cards in one grid, so a row of them shares a height and the
+    row folds to one column on a phone."""
+    if not summaries:
+        return
+    _card_css()
+    few = " pl-cards--few" if len(summaries) < 3 else ""
+    st.markdown(f'<div class="pl-cards{few}">'
+                + "".join(_card(s, accent, warn, k) for k, s in enumerate(summaries))
+                + "</div>", unsafe_allow_html=True)
 
 
 def _pick_for_board(defs: pd.DataFrame) -> list[str]:
@@ -406,7 +527,7 @@ def _daily_chart(pid: str, s: dict, d: pd.DataFrame, accent: str, warn: str, key
         store_baskets=("store_baskets", "sum"))
     rows = rows[rows.store_baskets > 0]
     if rows.empty:
-        st.info("No day rows for this promo at the selected stores yet.")
+        ui.empty("No day rows for this promo at the selected stores yet.")
         return
     fig = go.Figure()
     in_win = [(s["start"] <= dd <= s["end"]) for dd in rows.day]
@@ -502,23 +623,24 @@ def _leaderboard(pid: str, s: dict, d: pd.DataFrame, b: pd.DataFrame, keys, stor
 
 def _live_board(q, keys, stores, defs, d, b, accent, warn, bad, goals: dict, table_exists) -> None:
     st.markdown("##### What is running now")
-    _note("One card per promo at the selected stores: running first, then anything starting in the "
-          "next 30 days, then the last two that finished. <b>Qualifying</b> = the basket looks like the "
-          "offer; <b>applied</b> = the price, or the till discount on the basket, shows the deal was "
-          "given (an estimate — see the Anatomy tab). \"vs the N clean days before\" compares qualifying "
-          "baskets per day with the same rate in the run-up to the window, where days under another "
-          "offer on the same brand are left out (hover the label on a card for what was used), "
-          "with the change in the brand's daily sales beside it. Dates are read against the last "
-          f"sales day in the data ({defs.last_day.max():%b} {defs.last_day.max().day}).")
     order = _pick_for_board(defs)
     if not order:
-        st.info("No promos in the calendar yet — add one to promos.py.")
+        ui.empty("No promos in the calendar yet \u2014 add one to promos.py.", title="No promos yet")
         return
+    st.caption("One card per promo at the selected stores: running first, then anything starting in the "
+               "next 30 days, then the last two that finished. Dates are read against the last "
+               f"sales day in the data ({defs.last_day.max():%b} {defs.last_day.max().day}).")
     summ = {pid: summarise(pid, d, b, defs[defs.promo_id == pid].iloc[0]) for pid in defs.promo_id}
-    cols = st.columns(3)
-    for i, pid in enumerate(order):
-        with cols[i % 3]:
-            st.markdown(_card(summ[pid], accent, warn), unsafe_allow_html=True)
+    _cards([summ[pid] for pid in order], accent, warn)
+    with st.expander("How to read these cards"):
+        _note("One card per promo at the selected stores: running first, then anything starting in the "
+              "next 30 days, then the last two that finished. <b>Qualifying</b> = the basket looks like the "
+              "offer; <b>applied</b> = the price, or the till discount on the basket, shows the deal was "
+              "given (an estimate \u2014 see the Anatomy tab). \"vs the N clean days before\" compares qualifying "
+              "baskets per day with the same rate in the run-up to the window, where days under another "
+              "offer on the same brand are left out (hover the label on a card for what was used), "
+              "with the change in the brand's daily sales beside it. Dates are read against the last "
+              f"sales day in the data ({defs.last_day.max():%b} {defs.last_day.max().day}).")
 
     # ---- alerts ---------------------------------------------------------
     alerts = []
@@ -610,14 +732,18 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
     pid = st.selectbox("Promo", order, index=order.index(default), format_func=lambda x: names.get(x, x), key="pl_anat_pick")
     defn = defs[defs.promo_id == pid].iloc[0]
     s = summarise(pid, d, b, defn)
-    st.markdown(f"##### {s['name']}")
+    st.markdown(f"#### {s['name']}")
     rules = promos.MECHANICS.get(s["mechanic"], {})
     try:
         qual_rule = rules.get("qualifying", "").format(**(defn["params"] or {}))
     except (KeyError, IndexError, ValueError):
         qual_rule = rules.get("qualifying", "")
-    _note(f"{s['brand']} · {MECHANIC_LABEL.get(s['mechanic'], s['mechanic'])} · "
-          f"{s['start']:%b} {s['start'].day} – {s['end']:%b} {s['end'].day} · {_days_word(s)} · "
+    st.caption(f"{s['brand']} \u00b7 {MECHANIC_LABEL.get(s['mechanic'], s['mechanic'])} \u00b7 "
+               f"{s['start']:%b} {s['start'].day} \u2013 {s['end']:%b} {s['end'].day} \u00b7 {_days_word(s)} \u00b7 "
+               f"{_store_names(stores, keys)}.")
+    rules_note = (
+          f"{s['brand']} \u00b7 {MECHANIC_LABEL.get(s['mechanic'], s['mechanic'])} \u00b7 "
+          f"{s['start']:%b} {s['start'].day} \u2013 {s['end']:%b} {s['end'].day} \u00b7 {_days_word(s)} \u00b7 "
           f"{_store_names(stores, keys)}. Qualifying rule: {qual_rule}. "
           f"Applied rule: {rules.get('applied', '')}. <b>Applied is an estimate</b>: the sales export "
           "carries each product's average price for the load period, not the price on the receipt, so "
@@ -625,12 +751,15 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
     if s["status"] == "upcoming":
         st.info(f"This promo {_days_word(s)}. Only the run-up is in the data, so the sections below "
                 "fill in once the window opens.")
-    m = st.columns(5)
-    m[0].metric("Qualifying baskets", _int(s["qualifying"]), help=tip("qualifying"))
-    m[1].metric("Applied", "n/a" if s["applied"] is None else _pct(s["applied_pct"]), help=tip("applied"))
-    m[2].metric("Brand net in window", _money(s["net"]))
-    m[3].metric("Est. discount", _money(s["est"]), help=tip("est. discount"))
-    m[4].metric("Near misses", _int(s["nearmiss"]), help=tip("near miss"))
+    ui.kpi_row([
+        ui.kpi("Qualifying baskets", _int(s["qualifying"]), help=tip("qualifying")),
+        ui.kpi("Applied", "n/a" if s["applied"] is None else _pct(s["applied_pct"]), help=tip("applied")),
+        ui.kpi("Brand net in window", _money(s["net"])),
+        ui.kpi("Est. discount", _money(s["est"]), help=tip("est. discount")),
+        ui.kpi("Near misses", _int(s["nearmiss"]), help=tip("near miss")),
+    ])
+    with st.expander("How this promo is detected (qualifying and applied rules)"):
+        _note(rules_note)
     downloads = {}
 
     # ---- who ------------------------------------------------------------
@@ -639,7 +768,7 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
     # full width, one under the other: side by side the six-column tables were cropped
     left = right = st.container()
     with left:
-        st.markdown("**Who bought it**")
+        st.markdown("##### Who bought it")
         if cust.empty:
             st.caption("No qualifying baskets yet.")
         else:
@@ -677,7 +806,7 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
                   "mid-2025, so a long-lapsed customer can read as new). Unknown = no account on the "
                   "sale, so nothing is known about them. Tier rows cover known customers only.")
     with right:
-        st.markdown("**Which channel**")
+        st.markdown("##### Which channel")
         if ch.empty:
             st.caption("No channel rows yet.")
         else:
@@ -702,7 +831,7 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
 
     # ---- when -----------------------------------------------------------
     hr = _tbl(q, "dash_promo_hour", keys, table_exists, f"AND promo_id = '{pid}'")
-    st.markdown("**When people buy it**")
+    st.markdown("##### When people buy it")
     if hr.empty or hr.qualifying_baskets.sum() == 0:
         st.caption("No qualifying baskets to place on the week yet.")
     else:
@@ -734,7 +863,7 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
 
     # ---- attach ---------------------------------------------------------
     att = _tbl(q, "dash_promo_attach", keys, table_exists, f"AND promo_id = '{pid}'")
-    st.markdown("**What else is in the basket**")
+    st.markdown("##### What else is in the basket")
     if att.empty:
         st.caption("No attach rows yet.")
     else:
@@ -765,7 +894,7 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
               "category with an attach index over 1.3 and real dollars beside it is a bundle candidate.")
 
     # ---- price & volume -------------------------------------------------
-    st.markdown(f"**Price and volume {_base_label(s)}**", help=_base_help(s))
+    st.markdown(f"##### Price and volume {_base_label(s)}", help=_base_help(s))
     bb = b[b.promo_id == pid]
     w = d[(d.promo_id == pid) & d.in_window]
     units_pd = s["units"] / s["days_in"] if s["days_in"] else np.nan
@@ -782,16 +911,17 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
     depth = (1 - price_in / base_px) if (np.isfinite(price_in) and np.isfinite(base_px) and base_px > 0) else np.nan
     vol_lift = (units_pd / base_units_pd - 1) if (np.isfinite(units_pd) and base_units_pd > 0) else np.nan
     be = (depth / (gm - depth)) if (np.isfinite(depth) and np.isfinite(gm) and gm > depth > 0) else np.nan
-    c = st.columns(4)
-    c[0].metric("Brand units per day", _int(units_pd),
-                delta=(f"{_pct(vol_lift, signed=True)} vs {_int(base_units_pd)}/day" if np.isfinite(vol_lift) else None))
-    c[1].metric("Unit price in window", f"${price_in:,.2f}" if np.isfinite(price_in) else "—",
-                delta=(f"{_pct(-depth, signed=True)} vs ${base_px:,.2f}" if np.isfinite(depth) else None),
-                delta_color="inverse" if np.isfinite(depth) and depth > 0 else "normal")
-    c[2].metric("Run-up margin", _pct(gm),
-                help=f"Gross margin on the promoted brand lines in the run-up. {_base_help(s)}")
-    c[3].metric("Break-even volume lift", _pct(be) if np.isfinite(be) else ("none needed" if np.isfinite(depth) and depth <= 0 else "—"),
-                help=tip("break-even volume lift"))
+    ui.kpi_row([
+        ui.kpi("Brand units per day", _int(units_pd),
+               delta=(f"{_pct(vol_lift, signed=True)} vs {_int(base_units_pd)}/day" if np.isfinite(vol_lift) else None)),
+        ui.kpi("Unit price in window", f"${price_in:,.2f}" if np.isfinite(price_in) else "\u2014",
+               delta=(f"{_pct(-depth, signed=True)} vs ${base_px:,.2f}" if np.isfinite(depth) else None),
+               inverse=bool(np.isfinite(depth) and depth > 0)),
+        ui.kpi("Run-up margin", _pct(gm),
+               help=f"Gross margin on the promoted brand lines in the run-up. {_base_help(s)}"),
+        ui.kpi("Break-even volume lift", _pct(be) if np.isfinite(be) else ("none needed" if np.isfinite(depth) and depth <= 0 else "\u2014"),
+               help=tip("break-even volume lift")),
+    ])
     if s["status"] == "upcoming" or s["days_in"] < 5:
         verdict = "Too early to call — fewer than 5 days in the window."
         tone = "a-warn"
@@ -823,15 +953,16 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
           "only — pull-through on the rest of the basket is the next block.")
 
     # ---- basket size ----------------------------------------------------
-    st.markdown("**Basket size**")
+    st.markdown("##### Basket size")
     other_b = s["store_baskets"] - s["qualifying"]
     avg_q = s["qual_net"] / s["qualifying"] if s["qualifying"] else np.nan
     avg_o = (s["store_net"] - s["qual_net"]) / other_b if other_b > 0 else np.nan
-    c = st.columns(3)
-    c[0].metric("Avg qualifying basket", _money(avg_q))
-    c[1].metric("Avg other basket (same window)", _money(avg_o))
-    c[2].metric("Difference", _money(avg_q - avg_o, signed=True) if np.isfinite(avg_q) and np.isfinite(avg_o) else "—",
-                delta=(_pct(avg_q / avg_o - 1, signed=True) if np.isfinite(avg_q) and np.isfinite(avg_o) and avg_o else None))
+    ui.kpi_row([
+        ui.kpi("Avg qualifying basket", _money(avg_q)),
+        ui.kpi("Avg other basket (same window)", _money(avg_o)),
+        ui.kpi("Difference", _money(avg_q - avg_o, signed=True) if np.isfinite(avg_q) and np.isfinite(avg_o) else "\u2014",
+               delta=(_pct(avg_q / avg_o - 1, signed=True) if np.isfinite(avg_q) and np.isfinite(avg_o) and avg_o else None)),
+    ])
     _note("Net (after discounts) per basket. A qualifying basket will usually be bigger because it holds "
           "more units of the brand — the useful question is whether it is bigger by more than the offer itself.")
 
@@ -839,7 +970,7 @@ def _anatomy(q, keys, stores, defs, d, b, accent, warn, bad, series, table_exist
     if s["mechanic"] == "spotlight":
         items = _tbl(q, "dash_promo_spotlight_item", keys, table_exists, f"AND promo_id = '{pid}'")
         if not items.empty:
-            st.markdown("**Spotlight items**")
+            st.markdown("##### Spotlight items")
             items["day"] = pd.to_datetime(items["day"]).dt.date
             win = items[items.in_window]
             pre = items[~items.in_window]
@@ -898,8 +1029,8 @@ def _designer(q, keys, stores, defs, accent, warn, bad, table_exists, partial_we
     gb = _tbl(q, "dash_promo_gross_band", keys, table_exists)
     bp = _tbl(q, "dash_promo_brand_price", keys, table_exists)
     if qd.empty and gb.empty:
-        st.info("The designer tables (dash_promo_qty_dist / dash_promo_gross_band) are not in the published "
-                "file yet. They arrive with the next refresh.")
+        ui.empty("The designer tables (dash_promo_qty_dist / dash_promo_gross_band) are not in the published "
+                 "file yet. They arrive with the next refresh.", title="Designer not available yet")
         return
     for c in ("baskets", "units", "net", "avg_unit_price"):
         if c in qd:
@@ -933,7 +1064,7 @@ def _designer(q, keys, stores, defs, accent, warn, bad, table_exists, partial_we
     params = {}
     if mech == "threshold_addon":
         if gb.empty:
-            st.info("dash_promo_gross_band is not published yet.")
+            ui.empty("dash_promo_gross_band is not published yet.")
             return
         a, bcol, c3 = st.columns(3)
         thr = a.slider("Spend bar ($)", 30, 150, 65, 5, key="pl_des_thr")
@@ -949,19 +1080,22 @@ def _designer(q, keys, stores, defs, accent, warn, bad, table_exists, partial_we
         cost_wk = above / wk * take * disc
         margin_per = gm * thr          # rough: brand margin rate on a basket at the bar
         need = cost_wk / (margin_per - disc) if margin_per > disc else np.inf
-        m = st.columns(4)
-        m[0].metric("Baskets already at or above the bar", f"{above / wk:,.0f} / week",
-                    delta=f"{_pct(above / total) if total else '—'} of baskets", delta_color="off")
-        m[1].metric("In the stretch band ($15 below)", f"{stretch / wk:,.0f} / week",
-                    delta=f"{_pct(stretch / total) if total else '—'} of baskets", delta_color="off")
-        m[2].metric("Weekly cost at current behaviour", _money(cost_wk),
-                    help=f"Baskets already over the bar × {take:.0%} taking the add-on × "
-                         f"(${p:,.2f} regular price − ${addon} add-on price).")
-        m[3].metric("Extra baskets/week to break even", "never on its own" if not np.isfinite(need) else f"{need:,.0f}",
-                    help="Weekly cost ÷ (margin on a basket at the bar − the discount given).")
+        # "x% of baskets" is a share, not a change: a note under the number
+        ui.kpi_row([
+            ui.kpi("Baskets already at or above the bar", f"{above / wk:,.0f} / week",
+                   note=f"{_pct(above / total) if total else chr(0x2014)} of baskets"),
+            ui.kpi("In the stretch band ($15 below)", f"{stretch / wk:,.0f} / week",
+                   note=f"{_pct(stretch / total) if total else chr(0x2014)} of baskets"),
+            ui.kpi("Weekly cost at current behaviour", _money(cost_wk),
+                   help=f"Baskets already over the bar \u00d7 {take:.0%} taking the add-on \u00d7 "
+                        f"(${p:,.2f} regular price \u2212 ${addon} add-on price)."),
+            ui.kpi("Extra baskets/week to break even", "never on its own" if not np.isfinite(need) else f"{need:,.0f}",
+                   help="Weekly cost \u00f7 (margin on a basket at the bar \u2212 the discount given)."),
+        ])
         fig = go.Figure(go.Bar(
             x=band.band_lo, y=band.baskets / wk,
             marker_color=[accent if lo >= thr else (warn if lo >= thr - 15 else charts._rgba(accent, 0.35)) for lo in band.band_lo],
+            marker_pattern_shape=["" if lo >= thr else ("/" if lo >= thr - 15 else "") for lo in band.band_lo],
             hovertemplate="$%{x}–$%{customdata}: %{y:,.0f} baskets a week<extra></extra>",
             customdata=[("+" if lo >= 200 else lo + 5) for lo in band.band_lo]))
         fig.add_vline(x=thr - 2.5, line=dict(color=bad, dash="dash", width=2),
@@ -970,8 +1104,9 @@ def _designer(q, keys, stores, defs, accent, warn, bad, table_exists, partial_we
         fig.update_layout(showlegend=False, xaxis_title="Gross basket ($5 bands; 200 = $200+)",
                           yaxis_title="Baskets per week", xaxis_tickprefix="$")
         charts.show(fig, key="pl_des_band", kind="bar")
-        _note("Gross basket = what the basket came to before discounts. Dark bars already clear the bar; "
-              "orange bars are within $15 of it — the ones a counter prompt can push over.")
+        _note("Gross basket = what the basket came to before discounts. Solid dark bars already clear the bar; "
+              "the hatched gold bars are within $15 of it \u2014 the ones a counter prompt can push over. "
+              "Faded bars are further below.")
         sentence = (f"At {_store_names(stores, keys)}, {above / wk:,.0f} baskets a week already spend ${thr}+ "
                     f"({_pct(above / total) if total else '—'} of all baskets) and {stretch / wk:,.0f} a week sit within $15 of it. "
                     f"If {take:.0%} of qualifiers take a {brand} {category} for ${addon} (regular ${p:,.2f}), the offer costs about "
@@ -1012,25 +1147,29 @@ def _designer(q, keys, stores, defs, accent, warn, bad, table_exists, partial_we
         cost_wk = already / wk * disc
         margin_per = gm * reg if np.isfinite(reg) else np.nan
         need = cost_wk / (margin_per - disc) if (np.isfinite(margin_per) and margin_per > disc) else np.inf
-        m = st.columns(4)
-        m[0].metric("Baskets that already qualify", f"{already / wk:,.1f} / week",
-                    help="Baskets already holding enough units — they get the discount without changing anything.")
-        m[1].metric("One unit short (the stretch)", f"{stretch / wk:,.1f} / week",
-                    help="Baskets one unit short of qualifying. The offer's real audience.")
-        m[2].metric("Weekly cost at current behaviour", _money(cost_wk),
-                    delta=f"{_pct(depth)} off ${reg:,.2f}" if np.isfinite(depth) else None, delta_color="off")
-        m[3].metric("Extra qualifying baskets/week to break even",
-                    "never on its own" if not np.isfinite(need) else f"{need:,.1f}",
-                    help="Weekly cost ÷ (margin on a qualifying bundle − the discount on it).")
+        ui.kpi_row([
+            ui.kpi("Baskets that already qualify", f"{already / wk:,.1f} / week",
+                   help="Baskets already holding enough units \u2014 they get the discount without changing anything."),
+            ui.kpi("One unit short (the stretch)", f"{stretch / wk:,.1f} / week",
+                   help="Baskets one unit short of qualifying. The offer's real audience."),
+            ui.kpi("Weekly cost at current behaviour", _money(cost_wk),
+                   note=f"{_pct(depth)} off ${reg:,.2f}" if np.isfinite(depth) else None),
+            ui.kpi("Extra qualifying baskets/week to break even",
+                   "never on its own" if not np.isfinite(need) else f"{need:,.1f}",
+                   help="Weekly cost \u00f7 (margin on a qualifying bundle \u2212 the discount on it)."),
+        ])
         dist = by_q.reset_index()
         dist["label"] = dist.units_in_basket.map(lambda u: "6+" if u >= 6 else str(int(u)))
         fig = go.Figure(go.Bar(
             x=dist.label, y=dist.baskets / wk,
             marker_color=[accent if u >= qty else (warn if u == qty - 1 else charts._rgba(accent, 0.35)) for u in dist.units_in_basket],
+            marker_pattern_shape=["/" if u == qty - 1 else "" for u in dist.units_in_basket],
             hovertemplate="%{x} unit(s): %{y:,.1f} baskets a week<extra></extra>"))
         fig.update_layout(showlegend=False, xaxis_title=f"{brand} {category} units in the basket",
                           yaxis_title="Baskets per week", xaxis_type="category")
         charts.show(fig, key="pl_des_qty_chart", kind="bar", height=260)
+        st.caption("Solid dark bars already qualify; the hatched gold bar is one unit short (the stretch); "
+                   "faded bars are further away.")
         sentence = (f"At {_store_names(stores, keys)}, {already / wk:,.1f} {brand} {category} baskets a week already hold "
                     f"{qty}+ units and would get \"{label}\" for free (about {_money(cost_wk)} a week at "
                     f"{_pct(depth)} off ${reg:,.2f}). {stretch / wk:,.1f} baskets a week are one unit short. "
@@ -1114,8 +1253,8 @@ def _history(q, keys, stores, defs, d, b, accent, warn, series, takeovers) -> No
         kw = {}
         if (te - ts).days >= 25:          # short bands get hover-free, label-free shading
             kw = dict(annotation_text=tk["name"], annotation_position="top left",
-                      annotation_font=dict(size=10, color="#7A8590"))
-        fig.add_vrect(x0=ts, x1=te, fillcolor="rgba(0,0,0,0.045)", line_width=0, layer="below", **kw)
+                      annotation_font=dict(size=10, color=charts.color("muted")))
+        fig.add_vrect(x0=ts, x1=te, fillcolor=charts._rgba(charts.color("muted"), 0.10), line_width=0, layer="below", **kw)
     fig.add_vline(x=last, line=dict(color=warn, dash="dot", width=1.5),
                   annotation_text=f"data through {last:%b} {last.day}", annotation_position="bottom right")
     fig.update_layout(xaxis=dict(range=[lo, hi], title=""), height=max(300, 40 * len(tl) + 130),
@@ -1551,7 +1690,7 @@ def _ideas(q, keys, stores, defs, d, b, accent, warn, table_exists) -> None:
         except Exception as exc:          # one bad source must not hide the others
             st.caption(f"({fn.__name__} skipped: {type(exc).__name__})")
     if not ideas:
-        st.info("Not enough published data to suggest anything yet.")
+        ui.empty("Not enough published data to suggest anything yet.", title="No ideas yet")
     else:
         # keep the best near-miss bundles from crowding everything else out
         nm = [i for i in ideas if i["source"] == "Near-miss stretch" and i["mechanic"] == "bundle_price"]
@@ -1567,21 +1706,26 @@ def _ideas(q, keys, stores, defs, d, b, accent, warn, table_exists) -> None:
             "Confidence": i["confidence"], "Source": i["source"],
         } for n, i in enumerate(ideas)])
         tone = {"solid": "var(--accent)", "fair": "var(--warn)", "thin": "var(--muted)"}
+        _card_css()
+        slips = []
         for n, i in enumerate(ideas):
-            cost = _money(i["cost_wk"]) if np.isfinite(i["cost_wk"]) else "—"
-            reach = _money(i["reach_wk"]) if np.isfinite(i["reach_wk"]) else "—"
-            st.markdown(
-                f'<div style="border:1px solid var(--rule);border-left:4px solid {tone.get(i["confidence"], "var(--muted)")};'
-                f'border-radius:8px;padding:.6rem .9rem;margin:.35rem 0;background:var(--tint);">'
-                f'<div style="font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);">'
-                f'#{n + 1} · {i["source"]} · confidence {i["confidence"]} · {i["stores"]}</div>'
-                f'<div style="font-size:1rem;font-weight:700;color:var(--ink);margin:.1rem 0 .25rem 0;">{i["idea"]}</div>'
-                f'<div style="font-size:.88rem;color:var(--body);">{i["evidence"]}</div>'
-                f'<div style="font-size:.86rem;color:var(--ink);margin-top:.3rem;"><b>Try:</b> {i["offer"]} '
-                f'<span style="color:var(--muted);">({MECHANIC_LABEL.get(i["mechanic"], i["mechanic"])})</span></div>'
-                f'<div style="font-size:.82rem;color:var(--muted);margin-top:.2rem;">Weekly cost at current behaviour '
-                f'<b style="color:var(--ink);">{cost}</b> · weekly $ in reach <b style="color:var(--ink);">{reach}</b></div>'
-                f'</div>', unsafe_allow_html=True)
+            cost = _money(i["cost_wk"]) if np.isfinite(i["cost_wk"]) else "\u2014"
+            reach = _money(i["reach_wk"]) if np.isfinite(i["reach_wk"]) else "\u2014"
+            conf = i["confidence"]
+            slips.append(
+                f'<div class="pl-idea" style="--pl-tone:{tone.get(conf, "var(--muted)")};--k:{min(n, 6)}">'
+                f'<div class="pl-idea-n"><small>NO.</small>{n + 1:02d}</div>'
+                f'<div class="pl-idea-b">'
+                f'<div class="pl-idea-k"><span>{i["source"]}</span>'
+                f'<span class="pl-conf pl-conf--{conf}">confidence {conf}</span><span>{i["stores"]}</span></div>'
+                f'<div class="pl-idea-t">{i["idea"]}</div>'
+                f'<div class="pl-idea-e">{i["evidence"]}</div>'
+                f'<div class="pl-idea-o"><b>Try:</b> {i["offer"]} '
+                f'<span>({MECHANIC_LABEL.get(i["mechanic"], i["mechanic"])})</span></div>'
+                f'<div class="pl-idea-f"><span>Weekly cost at current behaviour<b>{cost}</b></span>'
+                f'<span>Weekly $ in reach<b>{reach}</b></span></div>'
+                f'</div></div>')
+        st.markdown("".join(slips), unsafe_allow_html=True)
         _note("Ranked by weekly dollars in reach minus weekly cost. <b>Cost</b> is what the offer would give away "
               "each week to baskets that already behave that way; <b>reach</b> is the weekly sales sitting one step "
               "from the offer, or the weekly gap the idea addresses. Costs assume nobody changes behaviour; reach "
@@ -1600,17 +1744,20 @@ def _ideas(q, keys, stores, defs, d, b, accent, warn, table_exists) -> None:
 
 # ---------------------------------------------------------------- entry point
 def render_promo_lab(q, keys, stores, heading=None, table_exists=None,
-                     accent="#2F6F4F", series=None, warn="#B4632B", bad="#9E3B32",
+                     accent=None, series=None, warn=None, bad=None,
                      takeovers=None, partial_week=False, legacy=None) -> None:
     """The Promo Lab tab. See the module docstring for what each sub-tab shows."""
-    title = "Promo Lab"
-    st.subheader(title)
-    st.caption("What our offers are doing, one promo at a time — and what the baskets say we should try next. "
-               "Promos are detected from what is in the basket: qualifying (looks like the offer) and applied "
-               "(the price, or the till discount on the basket, shows the deal was given — an estimate). "
-               "Edit the calendar in promos.py.")
+    accent = accent or charts.color("accent")
+    warn = warn or charts.color("warn")
+    bad = bad or charts.color("bad")
+    ui.section(
+        "Promo Lab", kicker="Marketing",
+        blurb="What our offers are doing, one promo at a time \u2014 and what the baskets say we should try next. "
+              "Promos are detected from what is in the basket: **qualifying** (looks like the offer) and **applied** "
+              "(the price, or the till discount on the basket, shows the deal was given \u2014 an estimate). "
+              "Edit the calendar in `promos.py`.")
     keys = [int(k) for k in (keys or list(stores))]
-    series = series or [accent, warn, "#3B6E8F", "#8A5A9E", "#A8913C", "#6E7F8D"]
+    series = series or [accent, warn] + [charts.color(f"series-{i}") for i in (3, 5, 7, 9)]
 
     tabs = st.tabs(["Live board", "Anatomy", "Designer", "History", "Win-back model",
                     "Channel & Day", "Promo Calendar", "Ideas"])
@@ -1620,8 +1767,8 @@ def render_promo_lab(q, keys, stores, heading=None, table_exists=None,
     if defs.empty:
         for t in list(tabs[:4]) + [tabs[7]]:        # st.tabs returns a tuple
             with t:
-                st.info("The published data file predates the promo tables (dash_promo_*). They arrive with the "
-                        "next refresh — run publish_promo.py after publish.py.")
+                ui.empty("The published data file predates the promo tables (dash_promo_*). They arrive with the "
+                         "next refresh \u2014 run publish_promo.py after publish.py.", title="No promo data yet")
     else:
         d = _day(q, keys)
         b = _base(q, keys)
@@ -1641,7 +1788,7 @@ def render_promo_lab(q, keys, stores, heading=None, table_exists=None,
         if legacy is not None:
             legacy()
         else:
-            st.info("The win-back model is not wired in.")
+            ui.empty("The win-back model is not wired in.")
     with tabs[5]:
         render_channel_promo(q=q, keys=keys, stores=stores, heading=None,
                              table_exists=table_exists, accent=accent, series=series)

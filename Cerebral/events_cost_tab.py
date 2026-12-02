@@ -46,7 +46,8 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from heat import heat_table
+import ui
+from heat import heat_table, blank_config
 from glossary import tip
 
 MIN_INCREMENTAL = 5     # lift-based $/new customer needs this many
@@ -86,6 +87,7 @@ def _colcfg(columns):
 def _table(df, shading, fmt, reverse=()):
     cfg = _colcfg(df.columns)
     styled = heat_table(df, shading=shading, fmt=fmt, reverse=reverse)
+    cfg = blank_config(styled, cfg)
     try:
         return st.dataframe(styled, width="stretch", hide_index=True,
                             column_config=cfg)
@@ -150,9 +152,9 @@ def _pool_table(p, label):
 
 def render_events_cost(q, H, table_exists=None, howto=None):
     if table_exists and not table_exists("dash_events_cost"):
-        st.info("Cost tables have not been published yet. Run "
-                "`events_ingest.py` against the marketing cost export, "
-                "then `publish.py`.")
+        ui.empty("Cost tables have not been published yet. Run "
+                 "`events_ingest.py` against the marketing cost export, "
+                 "then `publish.py`.", title="No event costs yet")
         return
 
     d = q("SELECT * FROM dash_events_cost")
@@ -189,31 +191,33 @@ def render_events_cost(q, H, table_exists=None, howto=None):
         median_cpc = np.nan
     n_nolift = int((ctrl.incremental_new <= 0).sum())
 
-    c = st.columns(4)
-    c[0].metric("Net cost, recorded events", _money(rec.net_tta_cost.sum()),
-                f"{len(rec)} events",
-                help="Marketing's corrected figure: direct cost plus an even "
-                     "share of any shared budget line, minus brand "
-                     "contributions. Airtable's own rollup is not used - it "
-                     "charges every shared line in full to every event it "
-                     "touches and overstates by roughly half.")
-    c[1].metric("Cost unrecorded", f"{len(unrec)}", "events",
-                help=tip("unrecorded"))
-    c[2].metric("Pooled $ / net-new customer (lift)", _money(pooled),
-                f"{len(ctrl)} events pooled",
-                help="Total net cost over total incremental new customers, "
-                     "across every costed single-store event that has enough "
-                     f"baseline days ({MIN_CONTROLS}+) - including events that "
-                     f"brought in no measurable new customers ({n_nolift} of "
-                     f"these {len(ctrl)}). The best single figure for the "
-                     "programme as a whole, but still an estimate: it rests on "
-                     "a modelled baseline and a modest number of events.")
-    c[3].metric("Median $ / net-new customer (lift)",
-                _money(median_cpc),
-                f"same {len(ctrl)} events",
-                help="Half of the pooled events did better than this. Events "
-                     "with no positive lift count as worse than any event that "
-                     "has a cost per customer.")
+    # The small lines ("12 events") say what the number covers; they are
+    # notes, not changes. The programme-wide cost per customer leads.
+    ui.kpi_row([
+        ui.kpi("Pooled $ / net-new customer (lift)", _money(pooled),
+               note=f"{len(ctrl)} events pooled",
+               help="Total net cost over total incremental new customers, "
+                    "across every costed single-store event that has enough "
+                    f"baseline days ({MIN_CONTROLS}+) - including events that "
+                    f"brought in no measurable new customers ({n_nolift} of "
+                    f"these {len(ctrl)}). The best single figure for the "
+                    "programme as a whole, but still an estimate: it rests on "
+                    "a modelled baseline and a modest number of events."),
+        ui.kpi("Median $ / net-new customer (lift)", _money(median_cpc),
+               note=f"same {len(ctrl)} events",
+               help="Half of the pooled events did better than this. Events "
+                    "with no positive lift count as worse than any event that "
+                    "has a cost per customer."),
+        ui.kpi("Net cost, recorded events", _money(rec.net_tta_cost.sum()),
+               note=f"{len(rec)} events",
+               help="Marketing's corrected figure: direct cost plus an even "
+                    "share of any shared budget line, minus brand "
+                    "contributions. Airtable's own rollup is not used - it "
+                    "charges every shared line in full to every event it "
+                    "touches and overstates by roughly half."),
+        ui.kpi("Cost unrecorded", f"{len(unrec)}", note="events",
+               help=tip("unrecorded")),
+    ])
 
     if "realloc_delta" in d.columns:
         moved = d[d.realloc_delta.fillna(0) != 0]
@@ -235,18 +239,18 @@ def render_events_cost(q, H, table_exists=None, howto=None):
         "or nothing.")
 
     # ---- pooled ----------------------------------------------------------
-    st.markdown("**By series** - the figures to quote")
+    st.markdown("###### By series - the figures to quote")
     st.caption(
         f"Summing across a series cancels most of the night-to-night noise "
         f"that makes single events swing. Needs {MIN_POOL_EVENTS}+ costed, "
         f"measurable events at a single store.")
     _pool_table(_pool(d, "series", "Series"), "Series")
 
-    st.markdown("**By event type**")
+    st.markdown("###### By event type")
     _pool_table(_pool(d, "event_type", "Type"), "Type")
 
     # ---- per event ---------------------------------------------------------
-    st.markdown("**By event**")
+    st.markdown("###### By event")
     st.caption(
         f"Lift-based $ / new customer shows only where the event had at "
         f"least {MIN_INCREMENTAL} incremental new customers and "

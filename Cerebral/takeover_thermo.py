@@ -44,15 +44,33 @@ GOALS_PATH = HERE / "config" / "takeover_goals.json"
 SHOW_BEFORE_DAYS = 7     # show an upcoming campaign this many days ahead
 SHOW_AFTER_DAYS = 14     # keep a finished one up this long for the wrap-up
 
-# TTA brand colours for the mercury and the tube; status colours match the app.
+def _token(name: str, fallback: str) -> str:
+    """A colour from theme.css (through charts.color), or the fallback when
+    the theme has no usable 6-digit hex for it. Status chips append an alpha
+    pair to these, so only plain #RRGGBB values are accepted."""
+    try:
+        import charts
+        c = str(charts.color(name)).strip()
+        if len(c) == 7 and c.startswith("#"):
+            int(c[1:], 16)
+            return c
+    except Exception:
+        pass
+    return fallback
+
+
+# TTA brand colours for the mercury and the tube; status colours are the
+# app's own tokens (theme.css), so they follow the theme.
 MERCURY_TOP = "#FA3200"
 MERCURY_BOTTOM = "#EE3923"
-TUBE = "#FBF6EA"
-INK = "#4A3B34"
-MUTED = "#7A8590"
-GOOD = "#0E7C66"
-WARN = "#B4632B"
-BAD = "#B33218"
+TUBE = _token("paper", "#FBF6EA")
+INK = _token("body", "#3D312B")
+MUTED = _token("muted", "#74655A")
+GOOD = _token("good", "#1F7A4D")
+WARN = _token("warn", "#C4860C")
+BAD = _token("bad", "#8E1F2B")
+CARD = _token("card", "#FFFDF7")
+RULE = _token("rule", "#D9CDB8")
 
 
 def load_goals(path: Path = GOALS_PATH) -> dict:
@@ -171,14 +189,14 @@ def _thermo_html(r: dict, p: dict) -> str:
 
 CSS = f"""<style>
 .tt-head{{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4rem 1rem;margin:.2rem 0 .1rem}}
-.tt-title{{font-size:1.15rem;font-weight:700;color:{INK}}}
+.tt-title{{font-family:var(--font-display,Georgia,serif);font-style:italic;font-size:var(--fs-h5,1.42rem);font-weight:400;color:var(--ink,{INK})}}
 .tt-meta{{color:{MUTED};font-size:.86rem}}
 .tt-row{{display:flex;flex-wrap:wrap;gap:14px;margin:.6rem 0 .4rem}}
-.tt-card{{flex:1 1 150px;max-width:210px;background:#fff;border:1px solid #DDE3DF;border-radius:12px;
+.tt-card{{flex:1 1 150px;max-width:210px;background:{CARD};border:1px solid {RULE};border-radius:12px;
   padding:14px 12px 12px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.04)}}
-.tt-total{{background:{TUBE};border-color:#EAD9C2}}
-.tt-name{{font-weight:700;color:{INK};font-size:.95rem;letter-spacing:.01em}}
-.tt-pct{{font-size:2.1rem;font-weight:800;line-height:1.05;color:{MERCURY_BOTTOM};margin:.15rem 0 .5rem}}
+.tt-total{{background:{TUBE};border-color:{RULE}}}
+.tt-name{{font-family:var(--font-mono,ui-monospace,monospace);font-weight:500;color:{MUTED};font-size:.72rem;letter-spacing:.05em;text-transform:uppercase}}
+.tt-pct{{font-family:var(--font-mono,ui-monospace,monospace);font-size:2rem;font-weight:600;letter-spacing:-.03em;line-height:1.05;color:var(--ink,{INK});margin:.15rem 0 .5rem}}
 .tt-pct small{{font-size:1.05rem;font-weight:700;margin-left:1px}}
 .tt-wrap{{position:relative;width:46px;height:212px;margin:0 auto 10px}}
 .tt-tube{{position:absolute;left:11px;top:0;width:24px;height:178px;background:{TUBE};

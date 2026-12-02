@@ -21,6 +21,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import charts
 import streamlit as st
+import ui
 
 MIN_COVERAGE = 0.90
 
@@ -69,18 +70,44 @@ def collapse(d: pd.DataFrame) -> pd.DataFrame:
     return g
 
 
+def _diverging():
+    """Below break-even -> neutral -> above, on the palette. Oxblood to blue
+    is colour-blind safe where red-yellow-green is not, and the neutral
+    middle is a paper tone so a break-even brand does not shout."""
+    return [[0, charts.color("bad")], [0.5, "#EDE6D8"], [1, charts.color("accent")]]
+
+
+def _bei_style(styler, subset):
+    """Tint the index column on the same oxblood-paper-blue scale as the
+    chart. Needs matplotlib (as the old gradient did); without it the table
+    is simply plain. The number itself always carries the meaning."""
+    try:
+        from matplotlib.colors import LinearSegmentedColormap
+        cmap = LinearSegmentedColormap.from_list(
+            "cb_bei", [c for _, c in _diverging()])
+        return styler.background_gradient(subset=subset, cmap=cmap,
+                                          vmin=0, vmax=2)
+    except Exception:
+        return styler
+
+
 def render_bei(*, q, keys, stores, heading, table_exists,
-               accent="#2F6F4F", series=None) -> None:
+               accent=None, series=None) -> None:
+    accent = accent or charts.color("accent")
     if not table_exists("dash_bei"):
-        st.info("Brand efficiency needs a newer data file than the one "
-                "currently published. It will appear after the next refresh.")
+        ui.section("Brand Efficiency", kicker="Products")
+        ui.empty("Brand efficiency needs a newer data file than the one "
+                 "currently published. It will appear after the next refresh.",
+                 title="No efficiency data yet")
         return
 
     where = (f" WHERE store_key IN ({','.join(map(str, keys))})"
              if keys and len(keys) < len(stores) else "")
     bei = q(f"SELECT * FROM dash_bei{where}")
     if bei.empty:
-        st.info("No inventory snapshot in the published file yet.")
+        ui.section("Brand Efficiency", kicker="Products")
+        ui.empty("No inventory snapshot in the published file yet.",
+                 title="No inventory snapshot")
         return
 
     snap = pd.to_datetime(bei.snapshot_date.iloc[0]).date()
@@ -96,15 +123,17 @@ def render_bei(*, q, keys, stores, heading, table_exists,
     else:
         hidden = []
 
-    st.caption(
-        f"Inventory as of {snap:%b %d, %Y} · sales from the {days} days "
-        f"ending then. Brands are ranked within their own category and "
-        f"store, so a big category cannot outrank a small one.")
+    ui.section(
+        "Brand Efficiency", kicker="Products",
+        blurb=f"Inventory as of {snap:%b %d, %Y} \u00b7 sales from the {days} days "
+              f"ending then. Brands are ranked within their own category and "
+              f"store, so a big category cannot outrank a small one.")
 
     cats = (bei.groupby("category").net.sum()
                .sort_values(ascending=False).index.tolist())
     if not cats:
-        st.warning("No category has reliable brand attribution.")
+        ui.empty("No category has reliable brand attribution.",
+                 title="Nothing reliable to rank")
         return
 
     # Defaulting to one category rather than all: plotting every category at
@@ -143,7 +172,7 @@ def render_bei(*, q, keys, stores, heading, table_exists,
             fig = go.Figure()
             fig.add_trace(go.Scatter(
                 x=[0, hi], y=[0, hi], mode="lines",
-                line=dict(color="#999", width=1, dash="dash"),
+                line=dict(color=charts.color("muted"), width=1, dash="dash"),
                 hoverinfo="skip", showlegend=False))
             fig.add_trace(go.Scatter(
                 x=p.capital_share, y=p.sales_share, mode="markers+text",
@@ -151,8 +180,8 @@ def render_bei(*, q, keys, stores, heading, table_exists,
                 textfont=dict(size=9),
                 marker=dict(
                     size=(p.net / p.net.max() * 26 + 7),
-                    color=p.bei_capital, colorscale="RdYlGn",
-                    cmid=1.0, line=dict(width=1, color="white"),
+                    color=p.bei_capital, colorscale=_diverging(),
+                    cmid=1.0, line=dict(width=1, color=charts._rgba(charts.color("ink"), 0.35)),
                     colorbar=dict(title="BEI", thickness=12)),
                 customdata=p[["net", "inv_cost", "bei_capital",
                               "dos"]].to_numpy(),
@@ -173,7 +202,8 @@ def render_bei(*, q, keys, stores, heading, table_exists,
                            tickformat=charts.fmt_pct(), range=[0, hi]))
             charts.show(fig, key="bei_scatter", kind="scatter")
             st.caption("Dot size is net sales. Colour is the index itself — "
-                       "red below break-even, green above.")
+                       "dark red below break-even (under the dashed line), "
+                       "blue above it.")
 
     # -------------------------------------------------------- worst offenders
     with right:
@@ -187,10 +217,9 @@ def render_bei(*, q, keys, stores, heading, table_exists,
             show = over[["brand", "net", "inv_cost", "bei_capital"]].copy()
             show.columns = ["Brand", "Net", "Stock $", "BEI"]
             st.dataframe(
-                show.style.format({"Net": "${:,.0f}", "Stock $": "${:,.0f}",
-                                   "BEI": "{:.2f}"})
-                    .background_gradient(subset=["BEI"], cmap="RdYlGn",
-                                         vmin=0, vmax=2),
+                _bei_style(show.style.format({"Net": "${:,.0f}",
+                                              "Stock $": "${:,.0f}",
+                                              "BEI": "{:.2f}"}), ["BEI"]),
                 hide_index=True, use_container_width=True)
             st.caption(
                 f"Ten lowest-index brands in {cat} holding $1,000+ of stock. "
@@ -214,7 +243,8 @@ def render_bei(*, q, keys, stores, heading, table_exists,
 
     def show(df, cols, names, fmt, note):
         if df.empty:
-            st.caption("Nothing to show here — which is the good outcome.")
+            ui.empty("Nothing to show here \u2014 which is the good outcome.",
+                     title="All clear")
             return
         t = df[cols].copy()
         t.columns = names

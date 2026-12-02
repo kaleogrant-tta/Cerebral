@@ -34,6 +34,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import charts
+import ui
 
 STORE_LABEL = {0: "All stores", 1: "DTBK", 2: "5th Avenue", 3: "Soho", 4: "Union Square"}
 SECTION_LABEL = {"model-lab": "Model Lab", "brand-efficiency": "Brand Efficiency",
@@ -72,13 +73,20 @@ def _money(x) -> str:
 
 
 # ---------------------------------------------------------------- TL;DR
-def render_tldr(*, q, keys, stores, table_exists, howto=None) -> None:
+def render_tldr(*, q, keys, stores, table_exists, howto=None, on_pick=None) -> None:
     """The plain-English feed. Chain lines first when every store is selected,
-    then the selected stores' own lines; bad before warn before good."""
+    then the selected stores' own lines; bad before warn before good.
+
+    on_pick  optional callback taking a section slug ("model-lab"). When given,
+             each line's "open the tab" control is a button that calls it, so
+             the page does not reload (a ?tab= link starts a new session: the
+             store pick resets and the password is asked again). Left as None,
+             the lines keep their plain ?tab= links."""
     st.markdown("#### TL;DR")
     if not table_exists("dash_insights"):
-        st.info("The plain-English summary needs a newer data file than the one "
-                "currently published. It appears after the next refresh.")
+        ui.empty("The plain-English summary needs a newer data file than the one "
+                 "currently published. It appears after the next refresh.",
+                 title="No summary yet")
         return
     if howto:
         howto("tldr")
@@ -106,27 +114,42 @@ def render_tldr(*, q, keys, stores, table_exists, howto=None) -> None:
                 f'the right has the detail. Lines are prompts to look, not conclusions.</p>',
                 unsafe_allow_html=True)
 
-    def line(r):
+    # severity is said in words as well as by the colour of the slip's edge
+    sev_word = {"bad": "Needs a look", "warn": "Watch", "ok": "Good news", "info": "Note"}
+
+    def line(r, n):
         cls = {"bad": "a-bad", "warn": "a-warn", "ok": "a-ok", "info": "a-ok"}.get(r.severity, "a-ok")
         kind = {"finding": "", "suggestion": "Suggestion · ", "question": "Question · "}.get(r.kind, "")
         where = SECTION_LABEL.get(r.section, r.section)
         slug = html.escape(str(r.section))
         store = "" if r.store_key == 0 and len(keys) == len(stores) else f"{html.escape(str(r.store))} · "
         detail = html.escape(str(r.detail)) if isinstance(r.detail, str) and r.detail else ""
-        st.markdown(
-            f'<div class="alert {cls}"><span style="opacity:.65;font-size:.8rem">{store}{kind}'
-            f'<a href="?tab={slug}" target="_self" style="text-decoration:none">{where} →</a></span><br>'
-            f'<b>{html.escape(str(r.headline))}</b>'
-            + (f'<br><span style="font-size:.86rem;opacity:.85">{detail}</span>' if detail else "")
-            + '</div>', unsafe_allow_html=True)
+        sev = sev_word.get(r.severity, "")
+        tag = (f'<span style="font-family:var(--font-mono);font-size:.7rem;letter-spacing:.06em;'
+               f'text-transform:uppercase;color:var(--ink);margin-right:.5rem">{sev}</span>') if sev else ""
+        link = ("" if on_pick is not None else
+                f'<a href="?tab={slug}" target="_self" style="text-decoration:none">{where} \u2192</a>')
+        meta = f"{store}{kind}".rstrip(" \u00b7") if on_pick is not None else f"{store}{kind}"
+        body = (f'<div class="alert {cls}">{tag}<span style="opacity:.75;font-size:.8rem">{meta}'
+                f'{link}</span><br>'
+                f'<b>{html.escape(str(r.headline))}</b>'
+                + (f'<br><span style="font-size:.86rem;opacity:.85">{detail}</span>' if detail else "")
+                + '</div>')
+        if on_pick is None:
+            st.markdown(body, unsafe_allow_html=True)
+            return
+        c_txt, c_go = st.columns([6, 1], vertical_alignment="center")
+        c_txt.markdown(body, unsafe_allow_html=True)
+        c_go.button(f"{where} \u2192", key=f"tldr_go_{n}", on_click=on_pick, args=(str(r.section),),
+                    type="tertiary", help=f"Open {where}")
 
     head, rest = ins.head(TLDR_SHOW), ins.iloc[TLDR_SHOW:]
-    for r in head.itertuples(index=False):
-        line(r)
+    for n, r in enumerate(head.itertuples(index=False)):
+        line(r, n)
     if not rest.empty:
         with st.expander(f"{len(rest)} more"):
-            for r in rest.itertuples(index=False):
-                line(r)
+            for n, r in enumerate(rest.itertuples(index=False)):
+                line(r, TLDR_SHOW + n)
 
 
 # ------------------------------------------------------ scorecard note
@@ -157,18 +180,18 @@ def model_note(*, q, table_exists, store_key: int, category: str,
 
 
 # --------------------------------------------------------- Brand block
-def render_brand_block(*, q, keys, stores, heading, table_exists, accent="#2F6F4F") -> None:
+def render_brand_block(*, q, keys, stores, heading, table_exists, accent=None) -> None:
     """Appended to Brand Efficiency: each brand's last four weeks against what
     its own stock, season and takeover history said to expect."""
     st.divider()
     heading("Demand after stock")
     if not table_exists("dash_model_brand"):
-        st.info("Brand-level models appear after the next refresh.")
+        ui.empty("Brand-level models appear after the next refresh.", title="No brand models yet")
         return
     sk = _scope_key(keys, stores)
     b = q(f"SELECT * FROM dash_model_brand WHERE store_key = {sk}")
     if b.empty or "brand" not in b.columns:
-        st.info("No brand has enough weekly history yet for a model.")
+        ui.empty("No brand has enough weekly history yet for a model.", title="Not enough history")
         return
     st.markdown(
         f'<p class="note">For {STORE_LABEL[sk]}. Each brand\'s units over the last four weeks '
@@ -208,27 +231,34 @@ def render_brand_block(*, q, keys, stores, heading, table_exists, accent="#2F6F4
 
 
 # ---------------------------------------------------------- Model Lab
-def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F",
-                     warn="#B4632B", bad="#B33218", series=None) -> None:
-    st.markdown("#### Model Lab")
+def render_model_lab(*, q, keys, stores, heading, table_exists, accent=None,
+                     warn=None, bad=None, series=None) -> None:
+    accent = accent or charts.color("accent")
+    warn = warn or charts.color("warn")
+    bad = bad or charts.color("bad")
+    grey = charts.color("muted")
     if not _tables_ok(table_exists):
-        st.info("Model Lab needs a newer data file than the one currently published. "
-                "It appears after the next refresh.")
+        ui.section("Model Lab", kicker="Forecast")
+        ui.empty("Model Lab needs a newer data file than the one currently published. "
+                 "It appears after the next refresh.", title="No models yet")
         return
     meta = q("SELECT * FROM dash_model_meta").iloc[0] if table_exists("dash_model_meta") else None
     sk = _scope_key(keys, stores)
     summ = q(f"SELECT * FROM dash_model_summary WHERE store_key = {sk} ORDER BY mean_units DESC")
     if summ.empty:
-        st.info("No category at this store has enough complete weeks for a model yet.")
+        ui.section("Model Lab", kicker="Forecast")
+        ui.empty("No category at this store has enough complete weeks for a model yet.",
+                 title="Not enough history")
         return
-    st.markdown(
-        '<p class="note">A regression explains weekly <b>units sold</b> per category with what '
-        'we can measure — SKUs in stock, promo and takeover weeks, holidays, days open, season '
-        'and a slow trend — then shows what it <i>cannot</i> explain, which is usually the '
-        'interesting part. Same method as an economist explaining consumer sentiment with '
-        'inflation and unemployment: the leftover is the thing to go and find out about.'
-        + (" <b>Showing the chain fit</b> — pick one store in the sidebar for its own model." if sk == 0 and len(keys) > 1 else f" Showing <b>{STORE_LABEL[sk]}</b>.")
-        + '</p>', unsafe_allow_html=True)
+    ui.section(
+        "Model Lab", kicker="Forecast",
+        blurb="A regression explains weekly **units sold** per category with what "
+              "we can measure \u2014 SKUs in stock, promo and takeover weeks, holidays, days open, season "
+              "and a slow trend \u2014 then shows what it cannot explain, which is usually the "
+              "interesting part. Same method as an economist explaining consumer sentiment with "
+              "inflation and unemployment: the leftover is the thing to go and find out about."
+              + (" **Showing the chain fit** \u2014 pick one store in the sidebar for its own model."
+                 if sk == 0 and len(keys) > 1 else f" Showing **{STORE_LABEL[sk]}**."))
 
     cats = summ.category.tolist()
     default = cats.index("Flower") if "Flower" in cats else 0
@@ -247,14 +277,15 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
         st.markdown(f'<p class="note" style="margin-top:1.6rem">{int(s.n_weeks)} complete weeks, '
                     f'{kind_txt}{thin_txt}.</p>', unsafe_allow_html=True)
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Weeks fitted", int(s.n_weeks))
-    m2.metric("R²", f"{float(s.r2):.2f}", help="Share of the week-to-week ups and downs the model "
-              "explains. 0.6 = 60%. Low is not wrong — it means most of the movement is things we "
-              "don't measure.")
-    m3.metric("Typical miss (units)", _units(s.sigma), help="Residual standard deviation: how far "
-              "a normal week lands from the line. Gaps beyond ~1.5× this are flagged.")
-    m4.metric("Avg units / week", _units(s.mean_units))
+    ui.kpi_row([
+        ui.kpi("Avg units / week", _units(s.mean_units)),
+        ui.kpi("Typical miss (units)", _units(s.sigma), help="Residual standard deviation: how far "
+               "a normal week lands from the line. Gaps beyond ~1.5\u00d7 this are flagged."),
+        ui.kpi("R\u00b2", f"{float(s.r2):.2f}", help="Share of the week-to-week ups and downs the model "
+               "explains. 0.6 = 60%. Low is not wrong \u2014 it means most of the movement is things we "
+               "don't measure."),
+        ui.kpi("Weeks fitted", str(int(s.n_weeks))),
+    ])
 
     t_drv, t_gap, t_fc, t_how = st.tabs(["Drivers", "The gap", "Forecast & backtest", "How to read this"])
 
@@ -267,10 +298,10 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
         st.markdown('<p class="note">Each line: holding the other drivers fixed, one more of this '
                     'is worth this many units a week. The bar is the estimate, the whisker its '
                     'likely range (±2 standard errors). A whisker that crosses zero means the '
-                    'data cannot tell the effect from nothing — shown grey.</p>',
+                    'data cannot tell the effect from nothing — shown faded.</p>',
                     unsafe_allow_html=True)
         if rows.empty:
-            st.info("Only a baseline could be fitted.")
+            ui.empty("Only a baseline could be fitted.", title="No drivers to show")
         else:
             fig = charts.fig_base(kind="hbar", height=max(220, 44 * len(rows) + 60))
             colours = [accent if c else charts._rgba(accent, 0.3) for c in rows.clear]
@@ -278,9 +309,9 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
                 y=rows.label, x=rows.coef, orientation="h", marker_color=colours,
                 error_x=dict(type="data", symmetric=False,
                              array=(rows.hi - rows.coef), arrayminus=(rows.coef - rows.lo),
-                             color="rgba(120,120,120,.6)", thickness=1.2, width=4),
+                             color=charts._rgba(grey, .8), thickness=1.2, width=4),
                 hovertemplate="%{y}<br>%{x:.1f} units/week<extra></extra>"))
-            fig.add_vline(x=0, line_color="rgba(120,120,120,.5)", line_width=1)
+            fig.add_vline(x=0, line_color=charts._rgba(grey, .6), line_width=1)
             fig.update_xaxes(title_text="units per week")
             charts.show(fig, key=f"ml_coef_{sk}_{cat}", kind="hbar")
 
@@ -319,7 +350,7 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
                 f"ORDER BY week_start")
         heading("Actual vs what the model expected")
         if fit.empty:
-            st.info("No fitted weeks.")
+            ui.empty("No fitted weeks.")
         else:
             show = fit.tail(26).copy()
             show["d"] = _wk_date(show)
@@ -332,8 +363,8 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
             charts.show(fig, key=f"ml_fit_{sk}_{cat}", kind="line")
 
             heading("The gap — what the model could not explain")
-            st.markdown('<p class="note">Actual minus expected, each week. Red weeks fell short, '
-                        'green beat the line. The hatched part of a bar is how much of the gap '
+            st.markdown('<p class="note">Actual minus expected, each week. Bars below zero (dark red) '
+                        'fell short, bars above zero (blue) beat the line. The hatched part of a bar is how much of the gap '
                         'the shelf accounts for (fewer or more SKUs than the recent norm); the '
                         'rest is demand the model cannot see.</p>', unsafe_allow_html=True)
             fig2 = charts.fig_base(kind="bar")
@@ -342,17 +373,17 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
                                   hovertemplate="%{x|%d %b}<br>gap %{y:.0f} units<extra></extra>"))
             if show.explained_by_stock.notna().any():
                 fig2.add_trace(go.Bar(x=show.d, y=show.explained_by_stock, name="Explained by shelf",
-                                      marker_color="rgba(120,120,120,.45)",
+                                      marker_color=charts._rgba(grey, .55),
                                       marker_pattern_shape="/",
                                       hovertemplate="%{x|%d %b}<br>shelf part %{y:.0f} units<extra></extra>"))
             if "stock_imputed" in show.columns and show.stock_imputed.any():
                 first_imp = show[show.stock_imputed].d.min()
                 fig2.add_vrect(x0=first_imp - pd.Timedelta(days=3), x1=show.d.max() + pd.Timedelta(days=4),
-                               fillcolor="rgba(120,120,120,.08)", line_width=0,
+                               fillcolor=charts._rgba(grey, .1), line_width=0,
                                annotation_text="shelf assumed", annotation_position="top left")
             band = float(s.sigma) * 1.5
-            fig2.add_hline(y=band, line_dash="dot", line_color="rgba(120,120,120,.5)")
-            fig2.add_hline(y=-band, line_dash="dot", line_color="rgba(120,120,120,.5)")
+            fig2.add_hline(y=band, line_dash="dot", line_color=charts._rgba(grey, .6))
+            fig2.add_hline(y=-band, line_dash="dot", line_color=charts._rgba(grey, .6))
             fig2.update_layout(barmode="overlay")
             fig2.update_yaxes(title_text="units vs expected")
             charts.show(fig2, key=f"ml_gap_{sk}_{cat}", kind="bar")
@@ -399,7 +430,8 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
         bts = q(f"SELECT * FROM dash_model_backtest_summary WHERE store_key = {sk} AND category = '{cat}'")
         bt = q(f"SELECT * FROM dash_model_backtest WHERE store_key = {sk} AND category = '{cat}' ORDER BY week_start")
         if bts.empty or bt.empty:
-            st.info("Not enough history for a held-out test yet (needs about 28 complete weeks).")
+            ui.empty("Not enough history for a held-out test yet (needs about 28 complete weeks).",
+                     title="No backtest yet")
         else:
             b = bts.iloc[0]
             st.markdown(f'<p class="note">The model was refitted on data through <b>{b.cutoff_week}</b> '
@@ -409,7 +441,7 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
             bt["d"] = _wk_date(bt)
             fig = charts.fig_base(kind="line")
             fig.add_trace(go.Scatter(x=bt.d, y=bt.fcast_last, name="Same as last week",
-                                     line=dict(color="rgba(120,120,120,.6)", dash="dash")))
+                                     line=dict(color=charts._rgba(grey, .8), dash="dash")))
             if (bt.fcast_nostock != bt.fcast_model).any():
                 fig.add_trace(go.Scatter(x=bt.d, y=bt.fcast_nostock, name="Model without stock",
                                          line=dict(color=charts._rgba(warn, 0.8), dash="dot")))
@@ -419,14 +451,15 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
                                      line=dict(color=accent, width=2.5)))
             fig.update_yaxes(title_text="units")
             charts.show(fig, key=f"ml_bt_{sk}_{cat}", kind="line")
-            k1, k2, k3 = st.columns(3)
-            k1.metric("Model avg miss", _units(b.mae_model), help="Mean absolute error over the held-out weeks.")
-            k2.metric("'Same as last week' miss", _units(b.mae_last))
-            k3.metric("Last-4-week-average miss", _units(b.mae_last4))
             v = b.verdict
             msg = {"beats": f"The model beat the simple rivals by {b.gain_vs_naive * 100:.0f}% — worth planning against.",
                    "ties":  "The model and 'same as last week' are about as good — use the model for the shape of promo and holiday weeks, not for precision.",
                    "loses": "The model did worse than 'same as last week' over this stretch — something changed it doesn't know about. Treat the forecast below as a rough guide."}[v]
+            ui.kpi_row([
+                ui.kpi("Model avg miss", _units(b.mae_model), help="Mean absolute error over the held-out weeks."),
+                ui.kpi("'Same as last week' miss", _units(b.mae_last)),
+                ui.kpi("Last-4-week-average miss", _units(b.mae_last4)),
+            ])
             st.markdown(f'<div class="alert {"a-ok" if v == "beats" else "a-warn" if v == "ties" else "a-bad"}">{msg}</div>',
                         unsafe_allow_html=True)
 
@@ -435,7 +468,7 @@ def render_model_lab(*, q, keys, stores, heading, table_exists, accent="#2F6F4F"
         fit = q(f"SELECT week_start, units FROM dash_model_fit WHERE store_key = {sk} AND category = '{cat}' "
                 f"ORDER BY week_start")
         if fc.empty:
-            st.info("No forecast rows.")
+            ui.empty("No forecast rows.", title="No forecast yet")
         else:
             fc["d"] = _wk_date(fc)
             hist = fit.tail(12).copy(); hist["d"] = _wk_date(hist)

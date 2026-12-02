@@ -16,6 +16,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import ui
+
 
 def _wk_id(y, w) -> int:
     return int(y) * 100 + int(w)
@@ -24,7 +26,7 @@ def _wk_id(y, w) -> int:
 def _label(y: int, w: int) -> str:
     start = pd.Timestamp.fromisocalendar(int(y), int(w), 1)
     end = start + pd.Timedelta(days=6)
-    return f"W{int(w):02d} · {start:%b %d} – {end:%b %d}"
+    return f"W{int(w):02d} \u00b7 {start:%b %d} \u2013 {end:%b %d}"
 
 
 def _pct(cur, prev):
@@ -41,7 +43,7 @@ def _pct1(cur, prev):
 
 
 def _money_delta(d) -> str:
-    return f"{'+' if d >= 0 else '−'}${abs(d):,.0f}"
+    return f"{'+' if d >= 0 else '\u2212'}${abs(d):,.0f}"
 
 
 def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
@@ -51,9 +53,13 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
                  else f" AND store_key IN ({','.join(map(str, keys))})")
 
     # ---------------------------------------------------------- week picker
+    ui.section("Week over week", kicker="The Monday call",
+               blurb="One week against the week before it, and nothing wider. "
+                     "Follows the store filter; the weeks slider does not "
+                     "apply here.")
     wk_all = weeks.sort_values(["iso_year", "iso_week"]).reset_index(drop=True)
     if len(wk_all) < 2:
-        st.info("Week-over-week needs at least two weeks of data.")
+        ui.empty("Week-over-week needs at least two weeks of data.")
         return
     # Default to the latest COMPLETE week: a week still in progress compared
     # against a full one reads as a collapse.
@@ -79,7 +85,7 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
         st.markdown(
             f'<p class="note" style="margin-top:1.9rem"><b>{labels[pos]}</b> '
             f'compared with <b>{_label(prv_y, prv_w)}</b>'
-            + (" — the week you picked is still in progress, so its totals "
+            + (" \u2014 the week you picked is still in progress, so its totals "
                "are not a fair comparison." if is_latest_partial else "")
             + "</p>", unsafe_allow_html=True)
 
@@ -114,7 +120,7 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
         brw = pd.DataFrame(columns=["brand", "wk", "net", "units"])
 
     if bw.empty or bw[bw.wk == cur_id].empty:
-        st.warning("No baskets for the selected week and stores.")
+        ui.empty("No baskets for the selected week and stores.")
         return
 
     def two(frame: pd.DataFrame, by: list[str], cols: list[str]) -> pd.DataFrame:
@@ -137,27 +143,35 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
     gm_p = prv_c.gm.sum() / prv_c.net.sum() * 100 if prv_c.net.sum() else np.nan
     rd_c, rd_p = cur_b.redeem_value.sum(), prv_b.redeem_value.sum()
 
-    def m(col, label, cur, prev, fmt, pct=True, help_=None, inverse=False):
+    def m(label, cur, prev, fmt, pct=True, help_=None, inverse=False):
+        """One headline card. `inverse` marks a number where down is good."""
         d = _pct1(cur, prev) if pct else (cur - prev if prev == prev else None)
         if d is None or d != d:
-            col.metric(label, fmt(cur), help=help_)
-        elif pct:
-            col.metric(label, fmt(cur), f"{d:+.1f}% WoW",
-                       delta_color="inverse" if inverse else "normal", help=help_)
-        else:
-            col.metric(label, fmt(cur), f"{d:+.1f} pp WoW", help=help_)
+            return ui.kpi(label, fmt(cur), help=help_)
+        if pct:
+            return ui.kpi(label, fmt(cur), f"{d:+.1f}% WoW",
+                          inverse=inverse, help=help_)
+        return ui.kpi(label, fmt(cur), f"{d:+.1f} pp WoW", help=help_)
 
-    c = st.columns(6)
-    m(c[0], "Net sales", net_c, net_p, lambda v: f"${v:,.0f}", help_=tip("net sales"))
-    m(c[1], "Baskets", bk_c, bk_p, lambda v: f"{int(v):,}", help_=tip("basket"))
-    m(c[2], "Average basket", atv_c, atv_p, lambda v: f"${v:,.2f}",
-      help_=tip("average basket"))
-    m(c[3], "Units", un_c, un_p, lambda v: f"{int(v):,}")
-    m(c[4], "Gross margin", gm_c, gm_p, lambda v: f"{v:,.1f}%", pct=False)
-    m(c[5], "Loyalty redeemed", rd_c, rd_p, lambda v: f"${v:,.0f}",
-      help_="Points value redeemed at the till this week versus last. A rise "
-            "usually means a bigger discount load, so it is not automatically "
-            "good news.")
+    cards = [
+        m("Net sales", net_c, net_p, lambda v: f"${v:,.0f}", help_=tip("net sales")),
+        m("Baskets", bk_c, bk_p, lambda v: f"{int(v):,}", help_=tip("basket")),
+        m("Average basket", atv_c, atv_p, lambda v: f"${v:,.2f}",
+          help_=tip("average basket")),
+        m("Units", un_c, un_p, lambda v: f"{int(v):,}"),
+        m("Gross margin", gm_c, gm_p, lambda v: f"{v:,.1f}%", pct=False),
+        m("Loyalty redeemed", rd_c, rd_p, lambda v: f"${v:,.0f}",
+          help_="Points value redeemed at the till this week versus last. A rise "
+                "usually means a bigger discount load, so it is not automatically "
+                "good news."),
+    ]
+    # Six cards: two rows of three on a laptop (six across leaves one orphaned),
+    # one self-wrapping row on a phone (three pairs).
+    if getattr(charts, "_is_phone", lambda: False)():
+        ui.kpi_row(cards)
+    else:
+        ui.kpi_row(cards[:3])
+        ui.kpi_row(cards[3:])
 
     # --------------------------------------------------------- the readout
     cat2 = two(cw, ["category"], ["net", "units", "baskets_with"])
@@ -203,8 +217,11 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
     st.divider()
 
     # ------------------------------------------------------- store + chart
+    # Store table gets the full width (seven columns); channel table and the
+    # category bridge share the row under it.
+    top = st.container()
     L, R = st.columns([3, 2])
-    with L:
+    with top:
         st.markdown("##### By store")
         if len(st2) > 1:
             st2["atv_cur"] = st2.net_cur / st2.baskets_cur.replace(0, np.nan)
@@ -219,15 +236,16 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
                     "store": "Store",
                     "net_cur": st.column_config.NumberColumn("This week", format="$%d"),
                     "net_prev": st.column_config.NumberColumn("Last week", format="$%d"),
-                    "d_net": st.column_config.NumberColumn("Δ $", format="$%d"),
-                    "d_pct": st.column_config.NumberColumn("Δ net %", format="%+.1f%%"),
-                    "d_bk": st.column_config.NumberColumn("Δ baskets %", format="%+.1f%%"),
-                    "d_atv": st.column_config.NumberColumn("Δ avg basket %", format="%+.1f%%"),
+                    "d_net": st.column_config.NumberColumn("\u0394 $", format="$%d"),
+                    "d_pct": st.column_config.NumberColumn("\u0394 net %", format="%+.1f%%"),
+                    "d_bk": st.column_config.NumberColumn("\u0394 baskets %", format="%+.1f%%"),
+                    "d_atv": st.column_config.NumberColumn("\u0394 avg basket %", format="%+.1f%%"),
                 })
         else:
-            st.markdown('<p class="note">One store selected — the headline '
+            st.markdown('<p class="note">One store selected \u2014 the headline '
                         'cards above are that store.</p>', unsafe_allow_html=True)
 
+    with L:
         st.markdown("##### By channel")
         ch2 = two(bw, ["channel"], ["net", "baskets"])
         ch2["d_pct"] = _pct(ch2.net_cur, ch2.net_prev)
@@ -241,9 +259,9 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
                 "channel": "Channel",
                 "net_cur": st.column_config.NumberColumn("This week", format="$%d"),
                 "net_prev": st.column_config.NumberColumn("Last week", format="$%d"),
-                "d_pct": st.column_config.NumberColumn("Δ net %", format="%+.1f%%"),
+                "d_pct": st.column_config.NumberColumn("\u0394 net %", format="%+.1f%%"),
                 "baskets_cur": st.column_config.NumberColumn("Baskets", format="%d"),
-                "d_bk": st.column_config.NumberColumn("Δ baskets %", format="%+.1f%%"),
+                "d_bk": st.column_config.NumberColumn("\u0394 baskets %", format="%+.1f%%"),
                 "share": st.column_config.NumberColumn("Share of net", format="%.1f%%"),
             })
 
@@ -257,13 +275,15 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
             x=bars.d_net, y=bars.category, orientation="h",
             marker_color=[accent if v >= 0 else bad for v in bars.d_net],
             text=[_money_delta(v) for v in bars.d_net], textposition="outside",
+            cliponaxis=False,
             hovertemplate="%{y}<br>%{x:$+,.0f} vs last week<extra></extra>"))
-        fig.update_layout(xaxis=dict(title="Δ net $", tickformat="$~s",
+        fig.update_layout(xaxis=dict(title="\u0394 net $", tickformat="$~s",
                                      zeroline=True, zerolinecolor=muted),
                           yaxis=dict(title=""), showlegend=False,
                           margin=dict(l=10, r=60, t=10, b=30))
         charts.show(fig, key="wow_cat_bridge", kind="bar",
-                    height=max(260, 28 * len(bars) + 60))
+                    height=max(260, 28 * len(bars) + 60),
+                    margin=dict(l=10, r=64, t=10, b=30))
 
     st.divider()
 
@@ -288,14 +308,14 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
             "category": "Category",
             "net_cur": st.column_config.NumberColumn("This week", format="$%d"),
             "net_prev": st.column_config.NumberColumn("Last week", format="$%d"),
-            "d_net": st.column_config.NumberColumn("Δ $", format="$%d"),
-            "d_pct": st.column_config.NumberColumn("Δ net %", format="%+.1f%%"),
-            "d_units": st.column_config.NumberColumn("Δ units %", format="%+.1f%%"),
+            "d_net": st.column_config.NumberColumn("\u0394 $", format="$%d"),
+            "d_pct": st.column_config.NumberColumn("\u0394 net %", format="%+.1f%%"),
+            "d_units": st.column_config.NumberColumn("\u0394 units %", format="%+.1f%%"),
             "pen_cur": st.column_config.NumberColumn(
                 "Penetration", format="%.1f%%",
                 help="Share of baskets this week holding the category. "
                      + (tip("penetration") or "")),
-            "d_pen": st.column_config.NumberColumn("Δ pen (pp)", format="%+.1f"),
+            "d_pen": st.column_config.NumberColumn("\u0394 pen (pp)", format="%+.1f"),
             "skus_out": st.column_config.NumberColumn(
                 "SKUs out", format="%d",
                 help="Products of this category that were out of stock on the "
@@ -316,8 +336,8 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
             "brand": "Brand",
             "net_cur": st.column_config.NumberColumn("This week", format="$%d"),
             "net_prev": st.column_config.NumberColumn("Last week", format="$%d"),
-            "d_net": st.column_config.NumberColumn("Δ $", format="$%d"),
-            "d_pct": st.column_config.NumberColumn("Δ %", format="%+.1f%%"),
+            "d_net": st.column_config.NumberColumn("\u0394 $", format="$%d"),
+            "d_pct": st.column_config.NumberColumn("\u0394 %", format="%+.1f%%"),
         }
         bl, br = st.columns(2)
         keep = ["brand", "net_cur", "net_prev", "d_net", "d_pct"]

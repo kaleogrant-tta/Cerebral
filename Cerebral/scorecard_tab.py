@@ -1,5 +1,5 @@
 """
-scorecard_tab.py — GM Weekly Scorecard as a native Cerebral tab.
+scorecard_tab.py \u2014 GM Weekly Scorecard as a native Cerebral tab.
 
 Ports https://tta-weekly-review.netlify.app/ into Streamlit, writing to DuckDB
 instead of a Google Sheet. Every field key from the original form is preserved
@@ -12,7 +12,7 @@ One function to implement, marked  >>> WIRE ME <<<  below:
     fetch_prefill(con, store, week_start) -> dict
 
 Return whatever Cerebral already knows for that store-week, keyed by scorecard
-field name. Return {} and the form still works — every field stays manual.
+field name. Return {} and the form still works \u2014 every field stays manual.
 Everything else runs off the FIELDS spec: DDL, widgets, validation, upsert.
 
     from scorecard_tab import render, ensure_schema
@@ -23,7 +23,7 @@ WEEK BOUNDARY
 -------------
 The business week is Monday 01:00 -> Monday 01:00. The original form asked for
 "week ending (Sunday)" as a free date input, which invites 8/23 from one GM and
-8/24 from the next — and since (store, week) is the primary key, that silently
+8/24 from the next \u2014 and since (store, week) is the primary key, that silently
 splits a store's history. Here the GM picks from a generated dropdown of real
 weeks and the stored key is always week_start (the Monday).
 
@@ -79,21 +79,6 @@ import datetime as dt
 from dataclasses import dataclass, field as dc_field
 from typing import Any, Callable
 
-# ---------------------------------------------------------------- palette ---
-
-PALETTE = {
-    "green": "#1a3a2a",
-    "green_mid": "#2d6a4f",
-    "green_light": "#52b788",
-    "green_bg": "#f0faf4",
-    "border": "#cce4d6",
-    "text": "#1b1b1b",
-    "muted": "#6b7280",
-    "gold": "#b8952a",
-    "gold_light": "#fef9ee",
-    "page_bg": "#e8ede9",
-}
-
 STORES = ["Union Square", "Downtown Brooklyn", "Fifth Avenue", "Soho"]
 
 # Confirmed 2026-08-24. The same mapping appears in acquire.py, acquisition.py,
@@ -125,11 +110,11 @@ RETAIL_CHANNELS = ("In-Store", "Non-Stop")
 DELIVERY_CHANNELS = ("Delivery",)
 
 PRODUCT_CATEGORIES = [
-    ("flower", "Flower", "🌸"),
-    ("preroll", "Pre-Rolls", "🚬"),
-    ("concentrate", "Concentrate", "🧪"),
-    ("edible", "Edibles", "🍬"),
-    ("vape", "Vape", "💨"),
+    ("flower", "Flower", "\U0001f338"),
+    ("preroll", "Pre-Rolls", "\U0001f6ac"),
+    ("concentrate", "Concentrate", "\U0001f9ea"),
+    ("edible", "Edibles", "\U0001f36c"),
+    ("vape", "Vape", "\U0001f4a8"),
 ]
 PRODUCT_ROWS = 5
 
@@ -186,7 +171,7 @@ def _product_fields() -> list[Field]:
 
 SECTIONS: list[Section] = [
     Section(
-        "sales", "Sales", "💲", "Top-line performance for the week",
+        "sales", "Sales", "\U0001f4b2", "Top-line performance for the week",
         [
             Field("total_sales", "Total sales", "money", prefill=True,
                   help="Net sales: gross less discounts and returns. Matches "
@@ -222,7 +207,7 @@ SECTIONS: list[Section] = [
         ],
     ),
     Section(
-        "people", "People", "👥", "Attendance, accountability & culture",
+        "people", "People", "\U0001f465", "Attendance, accountability & culture",
         [
             Field("callouts", "Call-outs", "int"),
             Field("latenesses", "Latenesses", "int"),
@@ -249,13 +234,13 @@ SECTIONS: list[Section] = [
             Field("training", "Training", "textarea"),
             Field("hiring", "Hiring", "textarea"),
             Field("morale", "Team morale", "radio",
-                  options=["🔥 High energy", "👍 Solid",
-                           "😐 Neutral", "⚠️ Concerns"]),
+                  options=["\U0001f525 High energy", "\U0001f44d Solid",
+                           "\U0001f610 Neutral", "\u26a0\ufe0f Concerns"]),
         ],
         note="CA = Corrective Action - a documented conversation or written warning.",
     ),
     Section(
-        "process", "Process", "⚙️", "Compliance, ops & integrity",
+        "process", "Process", "\u2699\ufe0f", "Compliance, ops & integrity",
         [
             Field("metrc_exceptions", "Metrc exceptions", "int"),
             Field("discrepancy_room", "Discrepancy room", "int"),
@@ -280,14 +265,14 @@ SECTIONS: list[Section] = [
             Field("ops_issues", "Ops issues", "textarea"),
             Field("customer_issues", "Customer issues", "textarea"),
             Field("checklists", "Checklists", "radio",
-                  options=["✅ All clear",
-                           "⚠️ Minor gaps (resolved)",
-                           "🔴 Ongoing concern"]),
+                  options=["\u2705 All clear",
+                           "\u26a0\ufe0f Minor gaps (resolved)",
+                           "\U0001f534 Ongoing concern"]),
             Field("checklist_notes", "Checklist notes", "textarea"),
         ],
     ),
     Section(
-        "product", "Product", "🌿", "Category performance & inventory health",
+        "product", "Product", "\U0001f33f", "Category performance & inventory health",
         _product_fields() + [
             Field("oos", "Out-of-stocks / gaps", "textarea"),
             Field("product_feedback", "Product feedback", "textarea"),
@@ -295,7 +280,7 @@ SECTIONS: list[Section] = [
         ],
     ),
     Section(
-        "reviews", "Reviews", "⭐", "Reputation & recognition this week",
+        "reviews", "Reviews", "\u2b50", "Reputation & recognition this week",
         [
             Field("rev_google", "Google reviews", "int"),
             Field("rev_yelp", "Yelp reviews", "int"),
@@ -303,13 +288,13 @@ SECTIONS: list[Section] = [
             Field("review_shoutouts", "Shout-outs", "textarea"),
             Field("review_negatives", "Negatives", "textarea"),
             Field("review_ask", "Are we asking for reviews?", "radio",
-                  options=["✅ Yes, consistently",
-                           "⚡ Sometimes",
-                           "❌ Not consistently"]),
+                  options=["\u2705 Yes, consistently",
+                           "\u26a1 Sometimes",
+                           "\u274c Not consistently"]),
         ],
     ),
     Section(
-        "reflection", "GM Reflection", "🪞", "Your honest take - no one is graded on this",
+        "reflection", "GM Reflection", "\U0001fa9e", "Your honest take - no one is graded on this",
         [
             Field("win", "Biggest win", "textarea"),
             Field("challenge", "Biggest challenge", "textarea"),
@@ -385,7 +370,7 @@ def week_starts(n: int = 8, today: dt.date | None = None) -> list[dt.date]:
 
 def week_label(start: dt.date) -> str:
     end = start + dt.timedelta(days=7)
-    return (f"{start:%b %d} → {end:%b %d, %Y}  "
+    return (f"{start:%b %d} \u2192 {end:%b %d, %Y}  "
             f"(Mon 1:00 AM to Mon 1:00 AM)")
 
 
@@ -598,27 +583,25 @@ def completion(values: dict[str, Any]) -> float:
 
 # -------------------------------------------------------------------- CSS ---
 
+# Small pieces the form needs that ui.py does not have: the completion meter,
+# the margin note and the product-table group label. Colours and type come
+# from theme.css tokens (literal fallbacks in case a token is missing).
 CSS = """
 <style>
-  .sc-wrap {{ --green:{green}; --green-mid:{green_mid}; --green-light:{green_light};
-    --green-bg:{green_bg}; --border:{border}; --text:{text}; --muted:{muted};
-    --gold:{gold}; --gold-light:{gold_light};
-    font-family:"Segoe UI", system-ui, sans-serif; color:var(--text); }}
-  .sc-banner {{ background:var(--green); color:#fff; padding:14px 18px;
-    border-radius:8px; border-left:5px solid var(--gold); margin-bottom:14px; }}
-  .sc-banner strong {{ color:var(--gold); }}
-  .sc-meter {{ height:8px; background:var(--border); border-radius:4px;
-    overflow:hidden; margin:10px 0 4px; }}
-  .sc-meter > div {{ height:100%; background:linear-gradient(
-    90deg, var(--green-mid), var(--green-light)); }}
-  .sc-meter-label {{ font-size:11px; letter-spacing:.08em; text-transform:uppercase;
-    color:var(--muted); }}
-  .sc-note {{ background:var(--gold-light); border-left:3px solid var(--gold);
-    padding:8px 12px; font-size:13px; color:var(--muted); margin-bottom:10px; }}
-  .sc-sub {{ color:var(--muted); font-size:13px; margin-top:-4px; }}
-  .sc-cat {{ font-size:12px; letter-spacing:.1em; text-transform:uppercase;
-    color:var(--green-mid); font-weight:600; margin:14px 0 4px; }}
-  .stApp {{ background:{page_bg}; }}
+  .sc-meter { height:8px; background:var(--rule, #D9CDB8); border-radius:4px;
+    overflow:hidden; margin:4px 0 12px; }
+  .sc-meter > div { height:100%; border-radius:4px; background:var(--accent, #2B50AA); }
+  .sc-meter-label { font:500 .72rem/1.3 var(--font-mono, 'IBM Plex Mono', monospace);
+    letter-spacing:.06em; text-transform:uppercase; color:var(--muted, #74655A);
+    margin-top:10px; }
+  .sc-note { background:var(--card, #FFFDF7); border-left:3px solid var(--warn, #C4860C);
+    border-radius:0 6px 6px 0; padding:8px 12px; font-size:.84rem;
+    color:var(--body, #3D312B); margin-bottom:10px; }
+  .sc-sub { color:var(--muted, #74655A); font-size:.84rem; margin-top:-4px; }
+  .sc-cat { font:600 .74rem/1.3 var(--font-mono, 'IBM Plex Mono', monospace);
+    letter-spacing:.08em; text-transform:uppercase; color:var(--ink, #1D1512);
+    border-bottom:1px dashed var(--rule, #D9CDB8); padding-bottom:4px;
+    margin:16px 0 6px; }
 </style>
 """
 
@@ -627,7 +610,8 @@ CSS = """
 
 
 def _widget(st, f: Field, value: Any, prefilled: bool, key_prefix: str):
-    label = f.label + ("  🔌" if prefilled else "")
+    mark = " \u00b7 prefilled" if prefilled else ""
+    label = f.label + mark
     help_ = f.help or None
     if prefilled:
         help_ = (help_ + "  " if help_ else "") + "Prefilled from Cerebral - edit if it looks wrong."
@@ -650,10 +634,15 @@ def _widget(st, f: Field, value: Any, prefilled: bool, key_prefix: str):
         return st.number_input(label, value=int(value) if value is not None else 0,
                                step=1, key=k, help=help_)
     fmt = "%.2f"
-    prefix = "$" if f.kind == "money" else None
-    suffix = "%" if f.kind == "pct" else None
+    # The unit goes after the name ("Total sales ($)"), and a label that
+    # already says % is left alone. Widget keys do not depend on the label.
+    # UPT (units per transaction) is stored as a decimal but is not dollars.
+    if f.kind == "money" and not f.key.startswith("upt"):
+        label = f"{f.label} ($){mark}"
+    elif f.kind == "pct" and "%" not in f.label:
+        label = f"{f.label} (%){mark}"
     return st.number_input(
-        (f"{prefix}{label}" if prefix else f"{label}{suffix or ''}"),
+        label,
         value=float(value) if value is not None else 0.0,
         step=0.01, format=fmt, key=k, help=help_,
     )
@@ -661,14 +650,12 @@ def _widget(st, f: Field, value: Any, prefilled: bool, key_prefix: str):
 
 def render(con, user_email: str | None = None, prefill_fn: Callable | None = None):
     import streamlit as st
+    import ui
 
-    st.markdown(CSS.format(**PALETTE), unsafe_allow_html=True)
-    st.markdown('<div class="sc-wrap">', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="sc-banner">✈️ <strong>GM Weekly Scorecard</strong><br>'
-        'This scorecard goes directly to leadership. Be thorough and honest.</div>',
-        unsafe_allow_html=True,
-    )
+    ui.section("GM Weekly Scorecard", kicker="Overview",
+               blurb="This scorecard goes directly to leadership. "
+                     "Be thorough and honest.")
+    st.markdown(CSS, unsafe_allow_html=True)
 
     c1, c2, c3 = st.columns([2, 2, 3])
     gm_name = c1.text_input("General Manager", value="")
@@ -677,8 +664,8 @@ def render(con, user_email: str | None = None, prefill_fn: Callable | None = Non
     week_start = c3.selectbox("Week", weeks, format_func=week_label)
 
     if not store:
-        st.info("Pick a location to begin.")
-        st.markdown("</div>", unsafe_allow_html=True)
+        ui.empty("Choose your store above and the week's form opens here.",
+                 title="Pick a location to begin.")
         return
 
     existing = load_existing(con, store, week_start)
@@ -708,7 +695,7 @@ def render(con, user_email: str | None = None, prefill_fn: Callable | None = Non
 
     for sec in SECTIONS:
         done = sum(1 for f in sec.fields if seed.get(f.key) not in (None, "", 0.0))
-        with st.expander(f"{sec.icon}  {sec.title}  ·  "
+        with st.expander(f"{sec.title}  \u00b7  "
                          f"{done}/{len(sec.fields)}", expanded=(sec.key == "sales")):
             st.markdown(f'<div class="sc-sub">{sec.subtitle}</div>',
                         unsafe_allow_html=True)
@@ -718,7 +705,7 @@ def render(con, user_email: str | None = None, prefill_fn: Callable | None = Non
 
             if sec.key == "product":
                 for cat, label, icon in PRODUCT_CATEGORIES:
-                    st.markdown(f'<div class="sc-cat">{icon} {label} - top {PRODUCT_ROWS}</div>',
+                    st.markdown(f'<div class="sc-cat">{label} - top {PRODUCT_ROWS}</div>',
                                 unsafe_allow_html=True)
                     for n in range(1, PRODUCT_ROWS + 1):
                         cols = st.columns([4, 2, 2])
@@ -757,7 +744,7 @@ def render(con, user_email: str | None = None, prefill_fn: Callable | None = Non
         'assessment of the week. Submissions are timestamped.</div>',
         unsafe_allow_html=True,
     )
-    if st.button("Submit Scorecard ✈️", type="primary",
+    if st.button("Submit scorecard", type="primary",
                  use_container_width=True):
         if not gm_name.strip():
             st.error("Enter your name before submitting.")
@@ -772,5 +759,3 @@ def render(con, user_email: str | None = None, prefill_fn: Callable | None = Non
                     f"{len(mine)} field(s) differ from Cerebral by more than 1%. "
                     "Logged for reconciliation - nothing for you to do."
                 )
-
-    st.markdown("</div>", unsafe_allow_html=True)

@@ -355,7 +355,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
     red = summ.copy()
     red["share"] = red.redeem_value / red.redeem_value.sum()
     show_heat(st, pd.DataFrame({
-        "Tier": red.tier,
+        "Tier": red.tier.replace({"Non-Loyalty": "Member, tier not on file"}),
         "Baskets with a redemption": red.redeem_rate,
         "Redemption value": red.redeem_value,
         "Share of all redemption value": red["share"],
@@ -368,6 +368,10 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
              "Share of all redemption value": "{:.1%}",
              "As % of net sales": "{:.2%}"})
 
+    st.caption(
+        "Every redemption is made by a loyalty member. 'Member, tier not on "
+        "file' is redemption value from members whose customer number has "
+        "not been matched to a tier; it is not spending by non-members.")
     st.caption(
         "The Frequent Flyer audience carries a 2x points multiplier, so FF "
         "members accrue at double rate and shop far more often. Much of the "
@@ -391,7 +395,7 @@ def render_loyalty(q, keys, keep, stores, heading=None, table_exists=None,
                 # Weighted by redemptions, not an average of weekly averages.
                 g["avg_basket"] = g["_bx"] / g["_bw"].replace(0, np.nan)
                 _wide(st.dataframe, pd.DataFrame({
-                    "Tier": g.tier,
+                    "Tier": g.tier.replace({"Non-Loyalty": "Member, tier not on file"}),
                     "Offer": g.offer_name,
                     "Redemptions": g.redemptions.map("{:,.0f}".format),
                     "Redemption value": g.redeem_value.map(_money),

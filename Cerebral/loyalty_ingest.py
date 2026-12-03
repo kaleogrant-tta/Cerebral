@@ -127,6 +127,34 @@ def read_personas(path):
     return df.drop(columns=["rank"])
 
 
+def read_persona_aliases(path):
+    """Every extra Dutchie number Alpine IQ lists for a member.
+
+    src_ids can hold several numbers for one person (one per profile).
+    read_personas() files the member under the first; this returns the rest
+    as (alias_key, person_key) so the same tier can be filed under each.
+    """
+    con = duckdb.connect()
+    safe = os.path.abspath(path).replace("'", "''")
+    con.execute("CREATE VIEW p AS SELECT * FROM read_csv_auto('%s', "
+                "ignore_errors=true, sample_size=200000)" % safe)
+    df = con.execute("""
+        WITH x AS (
+          SELECT regexp_extract_all(CAST(src_ids AS VARCHAR),
+                                    'leaflogix:::([0-9]+):::', 1) AS ids
+          FROM p WHERE src_ids IS NOT NULL
+        ),
+        y AS (SELECT ids[1] AS person_key, UNNEST(ids) AS alias_key
+              FROM x WHERE len(ids) > 1)
+        SELECT DISTINCT alias_key, person_key FROM y
+        WHERE alias_key <> person_key AND alias_key <> ''
+    """).df()
+    con.close()
+    df["alias_key"] = df["alias_key"].astype(str)
+    df["person_key"] = df["person_key"].astype(str)
+    return df
+
+
 def read_audit(path):
     """FF roster from the Dutchie audit, with register toggles stripped."""
     df = None
@@ -195,6 +223,7 @@ def main():
         print("Nothing to ingest.")
         sys.exit(1)
 
+    alias = pd.DataFrame(columns=["alias_key", "person_key"])
     frames = []
     if persona:
         p = read_personas(persona)
@@ -202,6 +231,9 @@ def main():
         print("  personas -> %s POS ids" % "{:,}".format(len(p)))
         print("  " + str(p.tier.value_counts().to_dict()))
         frames.append(p)
+        alias = read_persona_aliases(persona)
+        print("  personas -> %s extra POS ids for the same members"
+              % "{:,}".format(len(alias)))
 
     ff = read_audit(audit) if audit else pd.DataFrame()
     if not ff.empty:
@@ -212,6 +244,20 @@ def main():
                  "aiq_spend", "signup_time", "source"])
 
     if not ff.empty:
+        if not alias.empty:
+            # An audit row under a member's second number belongs to the
+            # member, not to a separate person.
+            prim = set(base["customer_key"])
+            amap = (alias.drop_duplicates("alias_key")
+                    .set_index("alias_key")["person_key"])
+            moved = ff["customer_key"].map(amap)
+            use = moved.notna() & ~ff["customer_key"].isin(prim)
+            ff = ff.copy()
+            ff.loc[use, "customer_key"] = moved[use]
+            ff = (ff.sort_values("ff_enrolled_at")
+                  .drop_duplicates("customer_key", keep="first"))
+            print("  audit ids re-pointed at their member record: %s"
+                  % "{:,}".format(int(use.sum())))
         base = base.merge(ff, on="customer_key", how="outer")
         # Register-side enrolment wins even if AIQ has not synced it yet.
         promoted = base.ff_enrolled_at.notna() & base.tier.ne("Frequent Flyer")
@@ -324,6 +370,35 @@ def main():
         base = base.drop_duplicates("customer_key", keep="first")
     else:
         base = base.drop(columns=["full_name"], errors="ignore")
+
+    # --- alias expansion ----------------------------------------------------
+    # The same tier under every other Dutchie number the member has, linked
+    # by person_key so the roster still counts each person once.
+    if not alias.empty:
+        pos = base[base["key_type"] == "pos_id"][["customer_key", "tier"]]
+        al = alias.merge(pos, left_on="person_key", right_on="customer_key",
+                         how="inner")
+        al = al[al["tier"] != "Non-Loyalty"]
+        al = al[~al["alias_key"].isin(set(base["customer_key"]))]
+        al = al.assign(_r=al["tier"].map(
+            {"Frequent Flyer": 3, "Travel Club": 2}).fillna(1))
+        al = (al.sort_values("_r", ascending=False)
+              .drop_duplicates("alias_key"))
+        alias_rows = pd.DataFrame({
+            "customer_key": al["alias_key"].values,
+            "tier": al["tier"].values,
+            "person_key": al["person_key"].values})
+        alias_rows["ff_enrolled_at"] = pd.NaT
+        for c_ in ("loyalty_points", "aiq_orders", "aiq_spend"):
+            alias_rows[c_] = float("nan")
+        alias_rows["signup_time"] = None
+        alias_rows["source"] = "aiq_persona_alias"
+        alias_rows["key_type"] = "pos_alias"
+        alias_rows["built_at"] = dt.datetime.now()
+        base = pd.concat([base, alias_rows], ignore_index=True, sort=False)
+        print()
+        print("alias expansion")
+        print("  extra POS ids filed : %s" % "{:,}".format(len(alias_rows)))
 
     con.execute("DROP TABLE IF EXISTS dim_customer_tier")
     con.execute("""

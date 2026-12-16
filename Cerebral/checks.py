@@ -102,6 +102,17 @@ def check_no_dupes(con, t, keys):
 def last_sale_date(db):
     return as_date(q1(db, "select max(txn_ts) from fact_line"))
 
+LAST_SALE = None   # set by check_fact_line_basics; lets later checks skip a partial week
+
+def partial_week():
+    """True when the sales data ends mid-week (last sale not on a Sunday)."""
+    return LAST_SALE is not None and LAST_SALE.weekday() != 6
+
+def step_back(y, w):
+    """The ISO week before (y, w)."""
+    d = dt.date.fromisocalendar(y, w, 1) - dt.timedelta(days=1)
+    return d.isocalendar()[0], d.isocalendar()[1]
+
 def check_fact_line_basics(db):
     nulls = q1(db, "select count(*) from fact_line where store_key is null")
     report("fact_line: no NULL store_key", PASS if nulls == 0 else FAIL, f"{nulls:,} null rows")
@@ -115,7 +126,9 @@ def check_fact_line_basics(db):
     ly, lw = latest_yw(db, "fact_line")
     n = q1(db, "select count(*) from fact_line where iso_year=? and iso_week=?", [ly, lw])
     report(f"fact_line: latest week {ly}-W{lw:02d} populated", PASS if n > 1000 else WARN, f"{n:,} lines")
+    global LAST_SALE
     last = last_sale_date(db); age = (dt.date.today() - last).days
+    LAST_SALE = last
     report("fact_line: sales data current (<= 8 days old)", PASS if age <= 8 else FAIL,
            f"last sale {last}, {age}d ago - Monday drop missing or unprocessed?")
     report("fact_line: latest week complete (last sale on a Sunday)", PASS if last.weekday() == 6 else WARN,
@@ -162,6 +175,7 @@ def check_dim_event(db):
 # ---------------------------------------------------------- reconciliation
 def check_brand_week_vs_fact(dash, db):
     y, w = latest_yw(dash, "dash_brand_week")
+    if partial_week(): y, w = step_back(y, w)   # a partial week never reconciles; judge the last complete one
     d_tot = q1(dash, "select sum(net) from dash_brand_week where iso_year=? and iso_week=?", [y, w]) or 0
     f_tot = q1(db, "select sum(net_sales) from fact_line where iso_year=? and iso_week=?", [y, w]) or 0
     diff = abs(d_tot - f_tot) / f_tot if f_tot else 1
@@ -297,9 +311,10 @@ def check_redemption_drop(dash):
     t = "dash_basket_week"
     if t not in tables(dash): report("redemption $ vs prior 4 weeks", SKIP, "table missing"); return
     rows = dash.execute(f"""select iso_year, iso_week, sum(redeem_value) from {t}
-        group by 1,2 order by 1 desc, 2 desc limit 5""").fetchall()
+        group by 1,2 order by 1 desc, 2 desc limit 6""").fetchall()
     if len(rows) < 5: report("redemption $ vs prior 4 weeks", SKIP, "fewer than 5 weeks"); return
-    (y, w, cur), prior = rows[0], rows[1:]
+    if partial_week() and len(rows) >= 6: rows = rows[1:]   # latest week is partial: judge the last complete one
+    (y, w, cur), prior = rows[0], rows[1:5]
     base = sum((r[2] or 0) for r in prior) / 4
     cur = cur or 0
     ratio = cur / base if base else 1

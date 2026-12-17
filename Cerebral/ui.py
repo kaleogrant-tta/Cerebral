@@ -262,6 +262,7 @@ _CSS = r"""
 .st-key-cb_board .stButton button:focus-visible { outline: 2px solid var(--brand, #FA3200); outline-offset: -2px; }
 .st-key-cb_board .stButton button [data-testid="stMarkdownContainer"] { width: 100%; }
 .st-key-cb_board .stButton button p {
+  width: 100%; max-width: none;      /* the page caps paragraphs at reading width */
   display: grid; grid-template-columns: 8.6rem 1fr auto;
   align-items: baseline; gap: .9rem;
   margin: 0;

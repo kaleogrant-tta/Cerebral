@@ -19,6 +19,8 @@ Design notes
 * The business week runs Monday 01:00 -> Monday 01:00 (WEEK_BOUNDARY_HOUR).
   iso_year/iso_week honour that; date_key and day_of_week stay on true local
   time because Dutchie attributes days by calendar date. See the constant.
+* Only complete weeks are written. Rows after the last complete Sunday of a
+  drop are held back and arrive with the next drop (HOLD_BACK_PARTIAL_WEEK).
 """
 
 from __future__ import annotations
@@ -139,6 +141,47 @@ def strip_totals(df: pd.DataFrame) -> pd.DataFrame:
 #
 # Set to 0 to revert to midnight-to-midnight weeks.
 WEEK_BOUNDARY_HOUR = 1
+
+# Weekly views must only ever show COMPLETE ISO weeks. A Monday export drop
+# runs past Sunday (a file named 12_7_2026-12_14_2026 carries Monday the 14th),
+# so the rows belonging to the week that has only just opened are held back
+# from the write. They are not lost: the next drop covers that day again, and
+# write() deletes by store x date_key before inserting, so re-delivery simply
+# replaces them. Set to False to load every row the export carries.
+HOLD_BACK_PARTIAL_WEEK = True
+
+
+def last_complete_sunday(ts: pd.Series):
+    """The last Sunday (on the shifted business clock) fully covered by `ts`.
+
+    shifted_date is the timestamp minus WEEK_BOUNDARY_HOUR hours, i.e. the
+    same clock that assigns iso_week, so a Monday 00:30 order counts as
+    Sunday here and stays with its closing week. Returns a datetime.date, or
+    None when the series is empty.
+    """
+    ts = pd.to_datetime(pd.Series(ts)).dropna()
+    if ts.empty:
+        return None
+    shifted = (ts - pd.Timedelta(hours=WEEK_BOUNDARY_HOUR)).dt.normalize()
+    last = shifted.max()
+    # Monday is 0, Sunday is 6: step back to the most recent Sunday (0 days if
+    # the drop already ends on one).
+    return (last - pd.Timedelta(days=(last.weekday() + 1) % 7)).date()
+
+
+def held_back_mask(ts: pd.Series, cutoff=None) -> pd.Series:
+    """True for every row whose shifted date falls AFTER the last complete
+    Sunday -- the rows that belong to an incomplete week and must wait for the
+    next drop. `cutoff` lets several frames share one Sunday computed from the
+    line-level timestamps; by default it is derived from `ts` itself.
+    """
+    ts = pd.to_datetime(pd.Series(ts))
+    if cutoff is None:
+        cutoff = last_complete_sunday(ts)
+    if cutoff is None:
+        return pd.Series(False, index=ts.index)
+    shifted = (ts - pd.Timedelta(hours=WEEK_BOUNDARY_HOUR)).dt.normalize()
+    return shifted > pd.Timestamp(cutoff)
 
 STOPWORDS = {"travel", "club", "tta", "the", "and", "for", "with", "free",
              "off", "deal", "offer", "promo", "special", "pack", "pk",
@@ -693,6 +736,14 @@ class Pipeline:
         # WEEK_BOUNDARY_HOUR for why the two differ.
         iso = (ts - pd.Timedelta(hours=WEEK_BOUNDARY_HOUR)).dt.isocalendar()
 
+        # Partial-week hold-back (see HOLD_BACK_PARTIAL_WEEK). Decided once
+        # here, on the same shifted clock as iso_week, and applied at the very
+        # end of build() so every check below still sees the FULL file: the
+        # Breakdown has no date column, so qty/net reconciliation must compare
+        # whole-file totals. Only the identity-learning input is filtered
+        # early, because it is written to customer_xwalk inside build().
+        cutoff = last_complete_sunday(ts) if HOLD_BACK_PARTIAL_WEEK else None
+
         # AvgPricePerUnit is NET of discount (validated: derived revenue matched
         # breakdown NetSales to 0.03% on June 2026). Line-level values are a
         # period-average allocation, exact in aggregate, approximate per line.
@@ -775,6 +826,10 @@ class Pipeline:
             "alpine_id": alpine_id,
             "date": line["txn_ts"].dt.date,
         }).dropna(subset=["name_hash", "alpine_id"])
+        # Held-back rows are re-delivered by the next drop and would be learnt
+        # again then; learning them now would double their sightings count.
+        if cutoff is not None:
+            learn = learn[~held_back_mask(line.loc[learn.index, "txn_ts"], cutoff)]
         self._learn_identities(learn)
 
         # apply the full accumulated map, not just this period's
@@ -882,6 +937,30 @@ class Pipeline:
 
         # --- fact_redemption ---------------------------------------------
         redemption = self._attribute_redemptions(al_rows, line, basket, check)
+
+        # --- partial-week hold-back ----------------------------------------
+        # Validation is finished; nothing below changes a check. Trim the three
+        # persisted frames to complete weeks so write() never sees a row from a
+        # week that is still open. Baskets and redemptions carry the basket's
+        # own txn_ts, so one cutoff trims all three consistently.
+        if cutoff is not None:
+            hb_line = held_back_mask(line["txn_ts"], cutoff)
+            hb_bask = held_back_mask(basket["txn_ts"], cutoff)
+            n_l, n_b = int(hb_line.sum()), int(hb_bask.sum())
+            if n_l:
+                last_day = (line["txn_ts"] - pd.Timedelta(hours=WEEK_BOUNDARY_HOUR)).max()
+                check("partial_week_held_back", False,
+                      f"held back {n_l:,} lines / {n_b:,} baskets after "
+                      f"Sun {cutoff} ({last_day.strftime('%a %Y-%m-%d')}); "
+                      f"they return with the next drop", warn=True)
+                line = line[~hb_line].copy()
+                basket = basket[~hb_bask].copy()
+                if len(redemption):
+                    redemption = redemption[
+                        ~held_back_mask(redemption["txn_ts"], cutoff)].copy()
+            else:
+                check("partial_week_held_back", True,
+                      f"drop ends on a Sunday ({cutoff}); nothing held back")
 
         return LoadResult(store_key, store_code, period, line, basket, checks,
                           redemption=redemption)

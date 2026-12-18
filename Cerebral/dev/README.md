@@ -30,6 +30,15 @@ tables' 13 complete weeks run through W42, one ISO week past `dash_brand_week`
 work: the Wyld offers follow each other, so `wyld_spend65` and `wyld_b2g1` use
 14 clean days (see `base_note`).
 
+For the Win-back model it fakes a second small source DB (one year of repeat
+customers, 1 Nov 2025 - 18 Oct 2026: short gaps, some long gaps with a natural
+return, some customers gone for good) and runs the real
+`publish_winback.build_winback` on it (`dash_winback_*`). "Topical" is rare on
+purpose so its store cells fall under the 25-customer rule, "Tincture" rarer
+still so even its chain cell is hidden, and the August-October cohorts are still inside their 60-day follow-up ("accruing"), so
+both branches render in the smoke test. `dev/test_winback.py` checks the
+publisher against a hand-worked story.
+
 ## 2. Run the app on it
 
     bash dev/run_local.sh              # http://localhost:8501

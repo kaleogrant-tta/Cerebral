@@ -1522,6 +1522,103 @@ def build_frequency(dash_path: Path, src: Path):
 # <<< visit rhythm
 
 
+# 8b. win-back -- BEGIN (fake repeat customers, then the real publish_winback)
+# ====================================================================
+# Its own generator and its own little source DB, so nothing above changes.
+# One year of visits (1 Nov 2025 - 18 Oct 2026) by customers with a personal
+# rhythm: most gaps are short, some are long (a lapse followed by a natural
+# return), and after any visit a customer may be gone for good. Baskets that
+# follow a long gap carry a discount more often -- a pattern, not a cause.
+# "Topical" is rare on purpose so its store cells fall under the 25-customer
+# rule (chain-wide it clears the bar, but too few return for basket averages),
+# "Tincture" is rarer still so even the chain cell is suppressed, and the
+# August-October cohorts are still accruing at the data's end.
+WB_RNG = np.random.default_rng(6060)
+WB_FIRST = dt.date(2025, 11, 1)
+WB_CUSTOMERS = {1: 2600, 2: 3600, 3: 1500, 4: 3000}
+WB_CATS = list(CATS) + ["Topical", "Tincture"]
+WB_PEN = np.array([CATS[c]["pen"] for c in CATS] + [.004, .0005])
+WB_PRICE = np.array([CATS[c]["price"] for c in CATS] + [28., 32.])
+
+
+def build_winback_src(src_path: Path):
+    rng = WB_RNG
+    span = (P_LAST - WB_FIRST).days
+    K = 40                                                   # visits cap per customer
+    fb, fl = [], []
+    bid0 = 9_000_000
+    for store, n in WB_CUSTOMERS.items():
+        start = rng.integers(0, span, n)
+        rhythm = rng.uniform(7, 26, n)                       # usual days between visits
+        gaps = rng.gamma(3.0, rhythm[:, None] / 3.0, (n, K)).round() + 1
+        long_gap = rng.random((n, K)) < .16                  # goes quiet for a while, then drifts back
+        gaps = np.where(long_gap, gaps + rng.uniform(25, 110, (n, K)).round(), gaps)
+        gaps[:, 0] = 0
+        day = start[:, None] + gaps.cumsum(axis=1)
+        gone = (rng.random((n, K)) < .07).cumsum(axis=1) > 0  # left for good from this visit on
+        gone = np.concatenate([np.zeros((n, 1), bool), gone[:, :-1]], axis=1)
+        ok = (day <= span) & ~gone
+        ci, vi = np.nonzero(ok)
+        m = len(ci)
+        fav = rng.choice(len(WB_CATS), n, p=WB_PEN / WB_PEN.sum())
+        has = rng.random((m, len(WB_CATS))) < (WB_PEN * .45)
+        has[np.arange(m), fav[ci]] |= rng.random(m) < .8
+        has[~has.any(axis=1), 0] = True
+        after_gap = long_gap[ci, vi]
+        disc_p = np.where(after_gap, .34, .14)
+        net = has * WB_PRICE * rng.uniform(.8, 2.2, (m, len(WB_CATS)))
+        bnet = net.sum(axis=1)
+        disc = np.where(rng.random(m) < disc_p, (bnet * .15).round(2), 0.0)
+        redeemed = rng.random(m) < .04
+        d = np.array([WB_FIRST + dt.timedelta(days=int(x)) for x in day[ci, vi]])
+        ts = pd.to_datetime(d) + pd.to_timedelta(rng.integers(10 * 60, 21 * 60, m), unit="m")
+        bid = bid0 + np.arange(m)
+        bid0 += m
+        fb.append(pd.DataFrame(dict(
+            basket_id=bid, store_key=store, txn_ts=ts,
+            date_key=[x.year * 10000 + x.month * 100 + x.day for x in d],
+            customer_key=[f"W{store}-{c:05d}" for c in ci], customer_known=True,
+            basket_net=bnet.round(2), basket_margin=(bnet * .5).round(2), basket_units=has.sum(axis=1).astype(float),
+            loyalty_redeem=np.where(redeemed, 5.0, 0.0), discount_amt=-disc, used_redemption=redeemed,
+            is_return=False)))
+        bi, cj = np.nonzero(has)
+        fl.append(pd.DataFrame(dict(
+            line_id=[f"WL{store}-{k}" for k in range(len(bi))], basket_id=bid[bi], store_key=store,
+            txn_ts=ts[bi], date_key=fb[-1].date_key.to_numpy()[bi], customer_key=fb[-1].customer_key.to_numpy()[bi],
+            category=np.array(WB_CATS)[cj], brand="Fixture", units=1.0, net_sales=net[bi, cj].round(2),
+            gross_margin=(net[bi, cj] * .5).round(2), is_return=False)))
+    fbd, fld = pd.concat(fb, ignore_index=True), pd.concat(fl, ignore_index=True)
+    con = duckdb.connect(str(src_path))
+    con.register("_fl", fld); con.register("_fb", fbd)
+    con.execute("CREATE TABLE fact_line AS SELECT * FROM _fl")
+    con.execute("CREATE TABLE fact_basket AS SELECT * FROM _fb")
+    con.close()
+    return len(fld), len(fbd)
+
+
+def build_winback(dash_path: Path):
+    import publish_winback as pw
+    tmp = Path(tempfile.mkdtemp(prefix="cerebral_winback_"))
+    src = tmp / "src.duckdb"
+    nl, nb = build_winback_src(src)
+    print(f"  [winback] fake src: {nl:,} lines, {nb:,} baskets, {WB_FIRST} -> {P_LAST}")
+    con = duckdb.connect(str(dash_path))
+    con.execute(f"ATTACH '{src}' AS src (READ_ONLY)")
+    import io, contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        counts = pw.build_winback(con, src_attached=True)
+        lines = pw.summary(con)
+    con.execute("DETACH src")
+    con.close()
+    for ln in buf.getvalue().splitlines() + lines:
+        print("  [winback]", ln.strip())
+    for t, n in counts.items():
+        print(f"  {t:<32}{n:>9,} rows")
+    shutil.rmtree(tmp, ignore_errors=True)
+# 8b. win-back -- END
+
+
 # ====================================================================
 # ---------------------------------------------------------------------------
 # 9. model lab -- the real publish_model on the finished fixture (it reads only
@@ -1560,6 +1657,7 @@ def main():
     con.close()
     build_vm(a.out)
     build_frequency(a.out, build_promo(a.out, keep_src=True))   # visit rhythm reuses the promo fake source
+    build_winback(a.out)       # 8b. win-back
     build_model(a.out)
     con = duckdb.connect(str(a.out))
     n = con.execute("SELECT COUNT(*) FROM duckdb_tables() WHERE table_name LIKE 'dash_%'").fetchone()[0]

@@ -346,3 +346,20 @@ document it in promos.py).
   `--db` is absent).
 * `python -c "import promos; promos.validate_promos()"` clean.
 * Screenshots of Promo Lab sub-tabs and Takeovers look right at 1440 wide.
+
+## Win-back model (December 2026 rebuild)
+
+The "Win-back model" sub-tab no longer multiplies a guessed win-back rate into
+dollars. `publish_winback.py` measures, per store x category and chain x
+category (store_key 0) and for lapse windows of 30 / 45 / 60 days, how many
+customers who stopped buying a category bought it again within 30 / 60 days
+with no targeted offer, by monthly cohort (closed cohorts only; newer ones are
+"accruing" with blank rates). Tables: `dash_winback_cohort`,
+`dash_winback_segment`, `dash_winback_meta` -- columns and definitions are at
+the top of `publish_winback.py`. Every figure rests on at least 25 customers.
+`winback_tab.py` renders it; the break-even question is "how many EXTRA
+customers, beyond the ones who come back anyway, must an offer bring back":
+extra rate = natural rate x discount / (margin - discount)
+(`publish_winback.break_even`). Brand-level return rates are not built; brands
+stay on the descriptive `dash_promo_brand` view. The with / without discount
+split of return baskets is descriptive, not lift.

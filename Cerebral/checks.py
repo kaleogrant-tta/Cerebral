@@ -516,6 +516,58 @@ def check_frequency(dash):
                  " or first_visit_share < 0 or first_visit_share > 1)")
     report("visit rhythm: rates in range, open cohorts carry no rate", PASS if z == 0 else FAIL, f"{z} rows")
 
+# ------------------------------------------------------------ win-back (2026-12) BEGIN
+WINBACK_TABLES = ["dash_winback_cohort", "dash_winback_segment", "dash_winback_meta"]
+WINBACK_ABSENT = ("publish_winback.py has not run on this file - the Win-back tab falls back to an assumed rate "
+                  "(add the step after 'Publish dashboard file', or the source DB lacks fact_basket)")
+
+def check_winback(dash):
+    """publish_winback.py wrote its three tables, they reach the same week as sales,
+    every rate is a share between 0 and 1, the 60-day rate is never below the 30-day
+    rate in a closed cohort, accruing / suppressed cohorts carry no rates, no published
+    count sits under the small-cell threshold, and no column looks like an identifier.
+    Absent tables are a WARN: the app copes and says so."""
+    have = tables(dash)
+    missing = [t for t in WINBACK_TABLES if t not in have]
+    if len(missing) == len(WINBACK_TABLES):
+        report("win-back tables present", WARN, WINBACK_ABSENT); return
+    if missing:
+        report("win-back tables present", FAIL, f"missing {missing} - a half-finished publish_winback run"); return
+    nc, ns = q1(dash, "select count(*) from dash_winback_cohort"), q1(dash, "select count(*) from dash_winback_segment")
+    report("win-back tables present", PASS if nc and ns else FAIL, f"{nc:,} cohort rows, {ns:,} segments")
+    if not (nc and ns): return
+    through, n_min, closed = dash.execute(
+        "select data_through, min_customers, closed_cohorts from dash_winback_meta").fetchone()
+    through = as_date(through)
+    ry, rw = latest_yw(dash, "dash_brand_week")
+    ty, tw, _ = through.isocalendar()
+    lag = yw_ord(ry, rw) - yw_ord(ty, tw)
+    report("win-back not stale", PASS if lag <= 0 else FAIL,
+           f"data through {through} ({ty}-W{tw:02d}); sales {ry}-W{rw:02d}"
+           + ("" if lag <= 0 else f" - {lag} weeks behind, publish_winback.py did not run on this build"))
+    report("win-back has a closed cohort", PASS if closed else WARN,
+           f"{closed} closed months" + ("" if closed else " - history too short for a 60-day follow-up"))
+    report("win-back small-cell threshold", PASS if n_min >= 25 else FAIL, f"built with {n_min} customers (rule: 25)")
+    z = q1(dash, """select (select count(*) from dash_winback_cohort
+                            where rate_30 < 0 or rate_30 > 1 or rate_60 < 0 or rate_60 > 1)
+                         + (select count(*) from dash_winback_segment
+                            where rate_30 < 0 or rate_30 > 1 or rate_60 < 0 or rate_60 > 1)""")
+    report("win-back: return rates within 0-1", PASS if z == 0 else FAIL, f"{z} rows")
+    z = q1(dash, "select count(*) from dash_winback_cohort where status = 'closed' and (rate_60 is null or rate_30 is null or rate_60 < rate_30)")
+    report("win-back: 60-day rate >= 30-day rate, closed cohorts", PASS if z == 0 else FAIL, f"{z} rows")
+    z = q1(dash, """select count(*) from dash_winback_cohort where status <> 'closed'
+                    and (rate_30 is not null or rate_60 is not null or returned_30 is not null or returned_60 is not null)""")
+    report("win-back: accruing / suppressed cohorts carry no rates", PASS if z == 0 else FAIL, f"{z} rows")
+    z = q1(dash, f"""select (select count(*) from dash_winback_cohort where lapsed < {int(n_min)})
+                          + (select count(*) from dash_winback_segment where lapsed_people < {int(n_min)} or newly_lapsed < {int(n_min)})""")
+    report("win-back: no published group under the threshold", PASS if z == 0 else FAIL, f"{z} rows")
+    check_no_dupes(dash, "dash_winback_cohort", ["store_key", "category", "lapse_days", "cohort_month"])
+    from publish_winback import leak_check
+    bad = leak_check(dash)
+    report("win-back tables: no identifier columns", PASS if not bad else FAIL,
+           f"{len(WINBACK_TABLES)} tables scanned" + (f"; {bad}" if bad else ""))
+# ------------------------------------------------------------ win-back END
+
 # ------------------------------------------------------------------- main
 # ------------------------------------------------------------------ model lab
 MODEL_SKIP = "publish_model.py has not run on this file"
@@ -604,6 +656,8 @@ def main():
     print("-- promo lab")
     run("promo defs", check_promo_defs, dash); run("promo day", check_promo_day, dash)
     run("promo leak", check_promo_leak, dash)
+    print("-- win-back")
+    run("win-back", check_winback, dash)
     print("-- model lab")
     run("model tables", check_model_tables, dash)
     print("-- visit rhythm")

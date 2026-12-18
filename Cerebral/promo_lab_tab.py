@@ -41,8 +41,9 @@ Eight sub-tabs, in this order:
   4. History        Timeline of every promo coloured by program with takeover
                     windows behind, a results table for finished promos, and a
                     side-by-side compare of two promos per window day.
-  5. Win-back model The original Promo Lab (churn map, store opportunities,
-                    brand promos, brand discount ROI) -- passed in as `legacy`.
+  5. Win-back model Observed natural-return rates for lapsed buyers, the
+                    break-even on a win-back discount, and the descriptive
+                    lapsed tables (winback_tab.py) -- passed in as `legacy`.
   6. Channel & Day  channel_promo.render_channel_promo, unchanged.
   7. Promo Calendar promo_calendar.render_promo_calendar, unchanged.
   8. Ideas          Rule-based suggestions from the published tables (no AI
@@ -1429,8 +1430,12 @@ def _idea_troughs(q, keys, stores, table_exists) -> list[dict]:
 
 
 def _idea_winback(q, keys, stores, table_exists) -> list[dict]:
-    """Same maths as the Win-back model at its default assumptions
-    (30-day lapse, 10% win-back, 20% depth, 30+ customers)."""
+    """Lapsed categories where a win-back offer has the lowest bar to clear.
+
+    Uses the OBSERVED natural return rate (dash_winback_segment, 30-day lapse,
+    back within 30 days) and the break-even from publish_winback.break_even at
+    20% off. Only when those tables are absent does it fall back to the old
+    flat 10% win-back rate, and then the card says it is an assumption."""
     out = []
     if table_exists and not table_exists("dash_promo_category"):
         return out
@@ -1442,23 +1447,61 @@ def _idea_winback(q, keys, stores, table_exists) -> list[dict]:
                                      lapsed_spend=("lapsed_spend_30", "sum")).reset_index()
     g = g[(g.customers >= 30) & (g.churned >= 5)]
     g["margin"] = np.where(g.spend > 0, g.gm / g.spend.replace(0, np.nan), 0.5)
+    store_txt = _store_names(stores, keys)
+    DEPTH = 0.20
+    obs = pd.DataFrame()
+    try:
+        import winback_tab                      # imported here: winback_tab imports this module
+        from publish_winback import break_even
+        obs = winback_tab.observed_for_keys(q, keys, stores, table_exists, lapse_days=30)
+    except Exception:
+        obs = pd.DataFrame()
+
+    if not obs.empty:
+        # ---- observed route: what happened to past lapsed buyers, no guessed rate
+        m = obs.merge(g[["category", "margin"]], on="category", how="inner")
+        m = m[m.spend.notna() & (m.cohorts > 0)]
+        rows = []
+        for _, r in m.iterrows():
+            be = break_even(r.rate_30, DEPTH, r.margin)
+            if be["verdict"] != "possible":     # needs more extra customers than come back on their own
+                continue
+            per_wk = r.lapsed / (r.cohorts * 52 / 12)               # customers crossing the lapse line each week
+            cost = per_wk * r.rate_30 * r.spend * DEPTH             # given to the ones who come back anyway
+            reach = per_wk * (1 - r.rate_30) * r.spend              # first-visit spend of the ones who do not
+            rows.append((reach - cost, r, be, per_wk, cost, reach))
+        rows.sort(key=lambda t: t[0], reverse=True)
+        for score, r, be, per_wk, cost, reach in rows[:3]:
+            out.append(dict(
+                source="Lapsed win-back",
+                idea=f"Win back lapsed {r.category} buyers",
+                evidence=(f"At {store_txt}, about {per_wk:,.0f} {r.category} buyers a week pass 30 days without buying it. "
+                          f"Observed over the last {int(r.cohorts)} closed months: {_pct(r.rate_30, 1)} of {int(r.lapsed):,} "
+                          f"came back within 30 days with no targeted offer. At 20% off and a {_pct(r.margin)} margin, "
+                          f"an offer has to bring back {be['per_100_extra']:.1f} more per 100 to pay for itself."),
+                offer=f"20% off {r.category} for buyers lapsed 30 days (targeted message, 30 days to use it)",
+                mechanic="targeted % off", stores=store_txt, cost_wk=float(cost), reach_wk=float(reach),
+                confidence=_confidence(r.lapsed), score=float(score), params=None))
+        return out
+
+    # ---- fallback (data file predates dash_winback_*): the old flat-rate maths, labelled as an assumption
     g["avg_lapsed"] = g.lapsed_spend / g.churned.clip(lower=1)
     g["winbacks"] = g.churned * 0.10
     g["revenue"] = g.winbacks * g.avg_lapsed
-    g["cost"] = g.revenue * 0.20
+    g["cost"] = g.revenue * DEPTH
     g["gain"] = g.revenue * g.margin - g.cost
     g = g[g.gain > 0].sort_values("gain", ascending=False).head(3)
-    store_txt = _store_names(stores, keys)
     for _, r in g.iterrows():
         out.append(dict(
             source="Lapsed win-back",
             idea=f"Win back lapsed {r.category} buyers",
             evidence=(f"At {store_txt}, {int(r.churned):,} {r.category} buyers have not bought it in 30+ days "
                       f"({_pct(r.churned / r.customers)} of {int(r.customers):,}), worth {_money(r.avg_lapsed)} each in past spend. "
-                      f"If 10% come back on 20% off, the margin clears the discount by {_money(r.gain)}."),
+                      f"ASSUMPTION, not a measurement: if 10% came back on 20% off, the margin would clear the discount by "
+                      f"{_money(r.gain)}. Observed return rates are not in this data file yet."),
             offer=f"20% off {r.category} for lapsed buyers (targeted message, 2 weeks)", mechanic="targeted % off",
             stores=store_txt, cost_wk=float(r.cost) / 2, reach_wk=float(r.revenue) / 2,
-            confidence=_confidence(r.churned), score=float(r.gain) / 2, params=None))
+            confidence="thin", score=float(r.gain) / 2, params=None))
     return out
 
 

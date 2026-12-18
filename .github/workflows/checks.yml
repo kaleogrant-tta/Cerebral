@@ -1,0 +1,38 @@
+name: Cerebral checks
+
+# Runs on every push and pull request. It builds made-up data, opens every tab
+# of the app against it, and runs the unit tests. No secrets, no real data.
+# A red X here means the app code is broken: fix it before rebooting the
+# Streamlit app. The Monday data refresh is a separate workflow (refresh.yml).
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: cerebral-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Cerebral
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+
+      - name: Run all checks
+        run: python dev/check.py

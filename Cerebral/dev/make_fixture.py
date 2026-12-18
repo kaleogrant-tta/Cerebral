@@ -249,6 +249,37 @@ def build_core(con, P: pd.DataFrame) -> dict:
     key["skus_out"] = ints(key.skus_in_stock * RNG.uniform(.02, .09, len(key)))
     key["floor_units_end"] = ints(key.skus_in_stock * RNG.uniform(10, 18, len(key)))
     cw = cw.merge(key, on=["store_key", "iso_year", "iso_week", "category"])
+    # ---- GM Scorecard stock-context scenarios (begin) -------------------
+    # Union Square, last fixture week: one category for each branch of the
+    # supply / demand / can't-tell read. Every value is set from the average
+    # of the 4 weeks before it (no random draws), so the three cases come out
+    # the same way on every build.
+    #   Flower       shelf at 60% of normal and many stockouts, sales down -> supply
+    #   Vape         shelf normal, sales down                              -> demand
+    #   Concentrate  no stock numbers (NULL), sales down                   -> can't tell
+    _stock_cols = ["skus_in_stock", "skus_out", "floor_units_end"]
+    for c in _stock_cols:
+        cw[c] = cw[c].astype("Int64")                  # nullable, still BIGINT
+    _last, _prev = WEEK_NUMS[-1], WEEK_NUMS[-5:-1]
+    for _cat, _sales, _stock in (("Flower", .78, .60), ("Vape", .84, 1.0),
+                                 ("Concentrate", .82, None)):
+        _c = (cw.store_key == 4) & (cw.category == _cat)
+        for ch in cw.loc[_c, "channel"].unique():
+            m = _c & (cw.channel == ch) & (cw.iso_week == _last)
+            usual = cw[_c & (cw.channel == ch) & cw.iso_week.isin(_prev)]
+            for c in ("net", "gm"):
+                cw.loc[m, c] = float(usual[c].mean()) * _sales
+            for c in ("units", "baskets_with"):
+                cw.loc[m, c] = int(round(float(usual[c].mean()) * _sales))
+            if _stock is None:
+                cw.loc[m, _stock_cols] = pd.NA
+            else:
+                full = float(usual.skus_in_stock.mean())
+                cw.loc[m, "skus_in_stock"] = int(round(full * _stock))
+                cw.loc[m, "skus_out"] = int(round(full * (.22 if _stock < 1 else .05)))
+                cw.loc[m, "floor_units_end"] = int(round(
+                    float(usual.floor_units_end.mean()) * _stock * (.8 if _stock < 1 else 1)))
+    # ---- GM Scorecard stock-context scenarios (end) ---------------------
     cw = cw[["store_key", "iso_year", "iso_week", "channel", "category", "net", "gm",
              "units", "baskets_with", "baskets", "days_open", "net_all", "avg_lines",
              "skus_in_stock", "skus_out", "floor_units_end"]]

@@ -17,6 +17,7 @@ WHAT IT READS
 -------------
     dash_basket_week    store_key, iso_year, iso_week, channel, baskets, net
     dash_category_week  ... + category, units          (units live only here)
+                        + skus_in_stock, skus_out      (stock context, may be NULL)
     dash_product_week   store_key, iso_year, iso_week, category, brand,
                         product, units, net, rank_in_cat
     dash_meta           last_txn                        (coverage guard)
@@ -243,6 +244,11 @@ def fetch_prefill(con, store: str, week_start: dt.date) -> dict[str, Any]:
         out["_unmapped_channels"] = unmapped
 
     out.update(_product_tables(con, sk, iy, iw))
+
+    # Not a form field: the tab pops this and draws the "Stock context" block.
+    ctx = stock_context(con, sk, week_start)
+    if ctx is not None:
+        out["_stock_context"] = ctx
     return out
 
 
@@ -296,4 +302,145 @@ def _product_tables(con, sk: int, iy: int, iw: int) -> dict[str, Any]:
                 f"Categories in the data this week: {', '.join(present)}. "
                 "Update CATEGORY_MATCH in scorecard_prefill.py."
             )
+    return out
+
+
+# --------------------------------------------------------- stock context ---
+# "Flower is down" reads very differently when the shelf was thin. publish.py
+# puts three stock columns on dash_category_week per store x category x week
+# (the same value on every channel row): skus_in_stock, skus_out and
+# floor_units_end. They are NULL when the source DB had no inventory history
+# for that week. Nothing here changes a published number; it only compares the
+# selected week with the four weeks before it.
+
+STOCK_LABELS = {"flower": "Flower", "preroll": "Pre-Rolls",
+                "concentrate": "Concentrate", "edible": "Edibles", "vape": "Vape"}
+
+# A category counts as "down" when its sales per 100 baskets OR its share of
+# baskets sits at least this far under its own average for the prior 4 weeks.
+# A judgement call, not a statistical test: ordinary week-to-week wobble is a
+# few percent, and a read on every wobble would teach managers to ignore it.
+# The wording in scorecard_tab.py says "10%"; dev/test_scorecard_stock.py
+# fails if the two drift apart.
+DOWN_PCT = 0.10
+# Under this many baskets containing the category (this week, or on average
+# before), the comparison is mostly noise - same floor as WOW_MIN_BASKETS in
+# cerebral_public.py - so no direction is called.
+MIN_BASKETS_TO_READ = 50
+
+
+def is_down(sales_vs_norm, pen_vs_norm) -> bool | None:
+    """True when either ratio (this week / 4-week average) is DOWN_PCT under 1.
+    None when neither ratio is known."""
+    known = [v for v in (sales_vs_norm, pen_vs_norm) if v is not None]
+    if not known:
+        return None
+    return min(known) <= 1 - DOWN_PCT
+
+
+def _mean(vals):
+    vals = [float(v) for v in vals if v is not None]
+    return sum(vals) / len(vals) if vals else None
+
+
+def stock_context(con, sk: int, week_start: dt.date) -> list[dict] | None:
+    """One dict per scorecard category for this store-week, or None when the
+    published file cannot give stock context at all (older file without the
+    stock columns). Keys:
+
+      key, label        scorecard category
+      skus_now          products in stock this week (None = NULL in the file)
+      skus_norm         mean of the prior 4 weeks' in-stock products, or None
+                        unless all 4 weeks carry a number
+      stock_vs_norm     skus_now / skus_norm (0.80 = 80%), or None
+      skus_out          products that ran out on the floor this week, or None
+      prior_weeks       how many of the 4 prior weeks have sales for it
+      sales_vs_norm     sales per 100 baskets, this week / prior-4 average
+      pen_vs_norm       share of baskets with the category, same comparison
+      too_small         True when the category is too small to call a direction
+      down              True / False / None (None = not enough history or too small)
+      read              scorecard.stock_read(): not_down, supply, demand,
+                        cant_tell or short_history
+    """
+    # scorecard.py owns the threshold and the classification, so the command
+    # line alert and this tab cannot drift apart.
+    from scorecard import STOCK_MIN_WEEKS, STOCK_WEEKS, stock_index, stock_read
+
+    if not _has(con, "dash_category_week"):
+        return None
+    have = {r[0] for r in con.execute(
+        "SELECT column_name FROM duckdb_columns() "
+        "WHERE table_name = 'dash_category_week'").fetchall()}
+    if not {"skus_in_stock", "skus_out"} <= have:
+        return None
+
+    # The selected week first, then the four calendar weeks before it. Built
+    # from dates so a year boundary (W01 after W52/W53) is handled.
+    mondays = [week_start - dt.timedelta(days=7 * i) for i in range(STOCK_WEEKS + 1)]
+    ids = [d.isocalendar()[0] * 100 + d.isocalendar()[1] for d in mondays]
+    id_sql = ", ".join(str(i) for i in ids)
+
+    baskets = dict(con.execute(
+        f"SELECT iso_year * 100 + iso_week, SUM(baskets) FROM dash_basket_week "
+        f"WHERE store_key = ? AND iso_year * 100 + iso_week IN ({id_sql}) GROUP BY 1",
+        [sk],
+    ).fetchall())
+
+    norm = _NORMALISE.format(c="category")
+    out: list[dict] = []
+    for cat, pattern in CATEGORY_MATCH.items():
+        # Stock columns repeat on every channel row, so take them once per
+        # category (MAX) and only then add up categories that share a bucket.
+        rows = con.execute(
+            f"""
+            SELECT wk, SUM(net), SUM(baskets_with), SUM(skus_in_stock), SUM(skus_out)
+            FROM (
+                SELECT iso_year * 100 + iso_week AS wk, category,
+                       SUM(net) AS net, SUM(baskets_with) AS baskets_with,
+                       MAX(skus_in_stock) AS skus_in_stock, MAX(skus_out) AS skus_out
+                FROM dash_category_week
+                WHERE store_key = ? AND iso_year * 100 + iso_week IN ({id_sql})
+                  AND {norm} LIKE ?
+                GROUP BY 1, 2
+            ) GROUP BY 1
+            """,
+            [sk, pattern],
+        ).fetchall()
+        by = {r[0]: r for r in rows}
+        cur = by.get(ids[0])
+        if cur is None:
+            continue                        # category not sold here this week
+        prior = [by.get(i) for i in reversed(ids[1:])]      # oldest -> newest
+
+        def rates(r, wk):
+            b = baskets.get(wk)
+            if r is None or not b:
+                return None, None
+            return float(r[1] or 0) / b * 100, float(r[2] or 0) / b
+
+        s_now, p_now = rates(cur, ids[0])
+        pr = [rates(r, i) for r, i in zip(prior, reversed(ids[1:]))]
+        n_prior = sum(1 for s, _ in pr if s is not None)
+        s_norm = _mean([s for s, _ in pr]) if n_prior == STOCK_WEEKS else None
+        p_norm = _mean([p for _, p in pr]) if n_prior == STOCK_WEEKS else None
+        s_ratio = s_now / s_norm if (s_now is not None and s_norm) else None
+        p_ratio = p_now / p_norm if (p_now is not None and p_norm) else None
+
+        bw_norm = _mean([r[2] for r in prior if r is not None])
+        too_small = bool(n_prior == STOCK_WEEKS and (
+            (cur[2] or 0) < MIN_BASKETS_TO_READ or (bw_norm or 0) < MIN_BASKETS_TO_READ))
+        down = None if too_small else is_down(s_ratio, p_ratio)
+
+        skus_prior = [r[3] if r is not None else None for r in prior]
+        idx, base = stock_index(cur[3], skus_prior, STOCK_MIN_WEEKS)
+        out.append(dict(
+            key=cat, label=STOCK_LABELS.get(cat, cat.title()),
+            skus_now=int(cur[3]) if cur[3] is not None else None,
+            skus_norm=base, stock_vs_norm=idx,
+            skus_out=int(cur[4]) if cur[4] is not None else None,
+            prior_weeks=n_prior,
+            sales_vs_norm=s_ratio, pen_vs_norm=p_ratio,
+            too_small=too_small, down=down,
+            read=stock_read(down, cur[3], skus_prior, STOCK_MIN_WEEKS),
+        ))
     return out

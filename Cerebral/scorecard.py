@@ -110,14 +110,71 @@ _CAT_CASE = ("CASE category " + " ".join(
     f"WHEN '{k.replace(chr(39), chr(39)*2)}' THEN '{v}'" for k, v in CATEGORY_MAP.items())
     + " ELSE category END")
 
+# ---- stock read: shared by this script and the GM Scorecard tab ------------
+# Pure functions (no pandas, no database) so the tab and the command line give
+# the same answer from the same numbers. Tested in dev/test_scorecard_stock.py.
+STOCK_WEEKS = 4       # the "norm" is the mean of up to this many prior weeks
+STOCK_MIN_WEEKS = 4   # the tab wants all four before it names a likely cause
+
+
+def _blank(v) -> bool:
+    return v is None or v != v          # None or NaN
+
+
+def stock_index(now, prior, min_weeks: int = 1):
+    """This week's in-stock products against the mean of the prior weeks.
+
+    `prior` is oldest-to-newest; only the last STOCK_WEEKS entries are used and
+    blanks (None / NaN) among them are skipped. Returns (index, norm), where
+    index 0.80 means "80% of the norm", or (None, None) when this week is
+    blank, fewer than `min_weeks` prior weeks carry a number, or the norm is 0.
+    """
+    if _blank(now):
+        return None, None
+    vals = [float(v) for v in list(prior)[-STOCK_WEEKS:] if not _blank(v)]
+    if len(vals) < max(1, min_weeks):
+        return None, None
+    base = sum(vals) / len(vals)
+    if not base:
+        return None, None
+    return float(now) / base, base
+
+
+def stock_read(down, now, prior, min_weeks: int = STOCK_MIN_WEEKS) -> str:
+    """Where to look first when a category is down. A pointer, not proof.
+
+    down   True / False, or None when there is too little sales history to say
+    now    products in stock this week (None when the stock columns are NULL)
+    prior  products in stock in the earlier weeks, oldest to newest
+
+    Returns one of
+      "not_down"       sales are not down, nothing to explain
+      "short_history"  too few earlier weeks (of sales or of stock) to compare
+      "cant_tell"      down, but no stock number for this week
+      "supply"         down, and in-stock products are under STOCK_DROP of norm
+      "demand"         down, and in-stock products are at STOCK_DROP or above
+    Exactly STOCK_DROP (80%) reads as "demand", the same strict "<" the
+    command-line alert uses.
+    """
+    if down is None:
+        return "short_history"
+    if not down:
+        return "not_down"
+    if _blank(now):
+        return "cant_tell"
+    idx, _ = stock_index(now, prior, min_weeks)
+    if idx is None:
+        return "short_history"
+    return "supply" if idx < STOCK_DROP else "demand"
+
+
 def stock_note(hist, r):
     """Availability index: this week's in-stock SKUs vs the trailing 4-week mean."""
-    if "skus_in_stock" not in hist or pd.isna(r.skus_in_stock):
+    if "skus_in_stock" not in hist:
         return None, ""
-    base = hist.skus_in_stock.tail(4).mean()
-    if not base or pd.isna(base):
+    idx, base = stock_index(r.skus_in_stock, hist.skus_in_stock)
+    if idx is None:
         return None, ""
-    idx = r.skus_in_stock / base
     out = int(r.skus_out) if pd.notna(r.skus_out) else 0
     return idx, (f" | in-stock SKUs {int(r.skus_in_stock)} vs 4-wk avg {base:.0f} "
                  f"({idx*100:.0f}%), {out} stocked out")

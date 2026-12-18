@@ -581,6 +581,172 @@ def completion(values: dict[str, Any]) -> float:
     return 100.0 * filled / len(ALL_FIELDS)
 
 
+# ---------------------------------------------------------- stock context ---
+# Wording for the "Stock context" block in the Product section. The numbers
+# and the supply/demand classification come from scorecard_prefill.py
+# (stock_context) and scorecard.py (stock_read, STOCK_DROP) - this only turns
+# them into sentences, so it can be tested without Streamlit or a database.
+
+STOCK_READ_LABEL = {
+    "not_down": "sales normal",
+    "supply": "likely supply",
+    "demand": "likely demand",
+    "cant_tell": "can't tell - no stock numbers",
+    "short_history": "not enough history",
+}
+
+STOCK_FOOTNOTE = (
+    "A read is a pointer on where to look first, not proof of the cause. "
+    "\"Down\" means sales per 100 baskets, or the share of baskets with the "
+    "category, sat 10% or more under its own average for the 4 weeks before. "
+    "\"Likely supply\" means products in stock were under 80% of that 4-week "
+    "average; \"likely demand\" means the shelf was at 80% or more, so stock "
+    "does not explain the dip. In stock = different products with any floor "
+    "stock or sales that week. Ran out = products that hit zero on the floor "
+    "at some point in the week."
+)
+
+
+def _n(v) -> str:
+    return f"{v:,.0f}"
+
+
+def _vs(ratio) -> str:
+    """0.78 -> '22% below', 1.04 -> '4% above'."""
+    if ratio is None:
+        return "-"
+    d = round((ratio - 1) * 100)
+    return "in line" if d == 0 else f"{abs(d)}% {'below' if d < 0 else 'above'}"
+
+
+def _dip(c: dict) -> str:
+    """The measure that fell furthest, as a clause."""
+    s, p = c.get("sales_vs_norm"), c.get("pen_vs_norm")
+    if p is not None and (s is None or p < s):
+        return (f"The share of baskets with {c['label']} was {_vs(p)} "
+                "its 4-week average")
+    return f"Sales per 100 baskets were {_vs(s)} their 4-week average"
+
+
+def _shelf(c: dict) -> str:
+    out = c.get("skus_out")
+    ran = "" if out is None else f", and {_n(out)} ran out during the week"
+    return (f"{_n(c['skus_now'])} products in stock against a usual "
+            f"{_n(c['skus_norm'])} ({c['stock_vs_norm'] * 100:.0f}%){ran}")
+
+
+def stock_table(ctx: list[dict]) -> list[dict]:
+    """Rows for the compact table: one per category, everything as text."""
+    rows = []
+    for c in ctx:
+        if c.get("too_small"):
+            read = "too small to read"
+        elif c["read"] == "short_history" and c.get("down") is None:
+            read = "not enough history"
+        elif c["read"] == "short_history":
+            read = "down - not enough stock history"
+        else:
+            read = STOCK_READ_LABEL[c["read"]]
+        rows.append({
+            "Category": c["label"],
+            "Products in stock": "no data" if c["skus_now"] is None else _n(c["skus_now"]),
+            "Usual (4-wk avg)": "-" if c["skus_norm"] is None else _n(c["skus_norm"]),
+            "% of usual": ("-" if c["stock_vs_norm"] is None
+                           else f"{c['stock_vs_norm'] * 100:.0f}%"),
+            "Ran out": "no data" if c["skus_out"] is None else _n(c["skus_out"]),
+            "Sales per 100 baskets vs usual": _vs(c.get("sales_vs_norm")),
+            "Read": read,
+        })
+    return rows
+
+
+def stock_reads(ctx: list[dict]) -> list[str]:
+    """One plain-English sentence group (HTML) per category that is down."""
+    out = []
+    for c in ctx:
+        if not c.get("down"):
+            continue
+        lab, read = c["label"], c["read"]
+        if read == "supply":
+            out.append(
+                f"<b>{lab} - likely supply.</b> {_dip(c)}, and the shelf was "
+                f"thin: {_shelf(c)}. Check stock first before reading this as "
+                f"customers wanting less {lab}.")
+        elif read == "demand":
+            out.append(
+                f"<b>{lab} - likely demand.</b> {_dip(c)} while the shelf "
+                f"looked normal: {_shelf(c)}. The product count does not "
+                "explain the dip, so look at price, promos and what customers "
+                "bought instead. A few best-sellers being out can still hurt "
+                "without moving this count.")
+        elif read == "cant_tell":
+            out.append(
+                f"<b>{lab} - can't tell.</b> {_dip(c)}, but Cerebral has no "
+                "stock numbers for this store and week, so it cannot say "
+                "whether the shelf or the customer was behind it.")
+        else:
+            out.append(
+                f"<b>{lab} - can't tell yet.</b> {_dip(c)}, but there are "
+                "fewer than 4 earlier weeks of stock numbers to compare this "
+                "week's shelf with.")
+    return out
+
+
+def stock_summary(ctx: list[dict]) -> str:
+    """The line shown when no category gets a read."""
+    if ctx and all(c.get("prior_weeks", 0) < 4 for c in ctx):
+        return ("Fewer than 4 earlier weeks of sales for this store in the "
+                "data, so there is no \"usual\" to compare with yet. The "
+                "counts above are this week's only.")
+    return ("No category is down 10% or more against its own 4-week average, "
+            "so there is nothing to explain this week.")
+
+
+def oos_hint(ctx: list[dict] | None) -> str:
+    """Stock facts shown above the Out-of-stocks box. A hint only: nothing is
+    typed into the box, so a manager's own words are never replaced."""
+    bits = []
+    for c in ctx or []:
+        if c.get("skus_out") is None or c.get("skus_now") is None:
+            continue
+        usual = "" if c.get("skus_norm") is None else f", usual {_n(c['skus_norm'])}"
+        bits.append(f"{c['label']}: {_n(c['skus_out'])} ran out "
+                    f"({_n(c['skus_now'])} in stock{usual})")
+    if not bits:
+        return ""
+    return ("From Cerebral's stock count this week - " + "; ".join(bits) + ". "
+            "It counts how many products ran out, not which ones, so name the "
+            "ones that mattered.")
+
+
+def _render_stock(st, ctx: list[dict] | None) -> None:
+    st.markdown('<div class="sc-cat">Stock context - was the shelf full?</div>',
+                unsafe_allow_html=True)
+    if ctx is None:
+        st.markdown(
+            '<p class="note">Stock context is not available for this store and '
+            'week. Either the data file does not cover the week yet, or it is '
+            'an older file without stock counts.</p>', unsafe_allow_html=True)
+        return
+    if not ctx:
+        st.markdown('<p class="note">No category sales for this store and week, '
+                    'so there is no stock context to show.</p>',
+                    unsafe_allow_html=True)
+        return
+    st.dataframe(stock_table(ctx), hide_index=True, use_container_width=True)
+    reads = stock_reads(ctx)
+    for r in reads:
+        st.markdown(f'<p class="note">{r}</p>', unsafe_allow_html=True)
+    if not reads:
+        st.markdown(f'<p class="note">{stock_summary(ctx)}</p>',
+                    unsafe_allow_html=True)
+    if all(c["skus_now"] is None for c in ctx):
+        st.markdown('<p class="note">The data file has no stock counts for this '
+                    'week, so the stock columns are blank.</p>',
+                    unsafe_allow_html=True)
+    st.caption(STOCK_FOOTNOTE)
+
+
 # -------------------------------------------------------------------- CSS ---
 
 # Small pieces the form needs that ui.py does not have: the completion meter,
@@ -672,6 +838,8 @@ def render(con, user_email: str | None = None, prefill_fn: Callable | None = Non
     fn = prefill_fn or fetch_prefill
     raw_prefill = fn(con, store, week_start)
     unmapped = raw_prefill.pop("_unmapped_channels", None)
+    # Not a form field: per-category stock numbers for the Product section.
+    stock_ctx = raw_prefill.pop("_stock_context", None)
     if unmapped:
         st.warning(
             f"Channel value(s) not in the retail/delivery split: {', '.join(unmapped)}. "
@@ -704,6 +872,7 @@ def render(con, user_email: str | None = None, prefill_fn: Callable | None = Non
                             unsafe_allow_html=True)
 
             if sec.key == "product":
+                _render_stock(st, stock_ctx)
                 for cat, label, icon in PRODUCT_CATEGORIES:
                     st.markdown(f'<div class="sc-cat">{label} - top {PRODUCT_ROWS}</div>',
                                 unsafe_allow_html=True)
@@ -718,6 +887,8 @@ def render(con, user_email: str | None = None, prefill_fn: Callable | None = Non
                     st.caption("Partial fills are fine.")
                 for fk in ("oos", "product_feedback", "incoming_product"):
                     f = FIELDS_BY_KEY[fk]
+                    if fk == "oos" and oos_hint(stock_ctx):
+                        st.caption(oos_hint(stock_ctx))
                     values[fk] = _widget(st, f, seed.get(fk), fk in prefilled, sec.key)
             else:
                 narrative = [f for f in sec.fields

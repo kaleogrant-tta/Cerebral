@@ -151,6 +151,46 @@ def find_section_pills(at):
     return None
 
 
+# ---- GM Scorecard: open the form itself --------------------------------
+# The scorecard draws nothing until a store is picked, and it offers the last
+# 8 weeks counted from today's date, which the made-up data (it ends in
+# October 2026) does not reach. So pretend "today" is the Monday after the
+# fixture's last week, pick Union Square, and check that the stock-context
+# block shows each kind of read. A second run pretends it is the fixture's
+# second week, where there is too little history to compare with.
+SCORECARD_LABEL = "GM Scorecard"
+SCORECARD_STORE = "Union Square"
+SCORECARD_EXPECT = ("likely supply", "likely demand", "can't tell")
+
+
+def scorecard_with_store(at, verbose, rows):
+    import datetime as dt
+    import duckdb
+    import scorecard_tab
+    with duckdb.connect("cerebral_dash.duckdb") as dash:     # the spy opens the fixture
+        first, last = dash.execute(
+            "SELECT min(first_txn)::DATE, max(last_txn)::DATE FROM dash_meta").fetchone()
+    real = scorecard_tab.week_starts
+    cases = [("latest week", last + dt.timedelta(days=1), SCORECARD_EXPECT),
+             ("early week", first + dt.timedelta(days=14), ("Fewer than 4 earlier weeks",))]
+    try:
+        for name, today, expect in cases:
+            scorecard_tab.week_starts = lambda n=8, today=today: real(n, today)
+            box = next(b for b in at.selectbox if SCORECARD_STORE in list(b.options))
+            box.set_value(SCORECARD_STORE)
+            run(at)
+            label = f"{SCORECARD_LABEL} ({SCORECARD_STORE}, {name})"
+            summarise(label, at, at.main, verbose, rows)
+            seen = " ".join(clean(e.value) for e in walk_elements(at.main)
+                            if getattr(e, "type", "") in ("markdown", "caption"))
+            missing = [t for t in expect if t not in seen]
+            if missing:
+                rows[-1]["status"] = "FAIL"
+                rows[-1]["err"].append("stock context did not show: " + ", ".join(missing))
+    finally:
+        scorecard_tab.week_starts = real
+
+
 def run(at):
     CURRENT_CACHE_CLEAR()
     at.run()
@@ -313,6 +353,8 @@ def main() -> int:
                 run(at)
                 print(f"  ran {g + ' / ' + lab:<34} {time.time() - t1:5.1f}s", flush=True)
                 summarise(lab, at, at.main, a.verbose, rows)
+                if lab == SCORECARD_LABEL:
+                    scorecard_with_store(at, a.verbose, rows)
         elif at.tabs and not pills:
             # ---- legacy layout: every tab renders on every run
             print(f"Layout: st.tabs ({len(at.tabs)} tabs)")

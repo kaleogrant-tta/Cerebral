@@ -63,3 +63,5 @@ export_dim_event.py
 check_events_cost.py
 events-cost-calendar*.csv
 _backup/
+# never commit .env backups (they can hold key paths)
+.env.*

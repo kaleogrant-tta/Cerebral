@@ -1414,7 +1414,7 @@ def build_promo_src(src_path: Path):
     return len(fl), len(fb)
 
 
-def build_promo(dash_path: Path):
+def build_promo(dash_path: Path, keep_src: bool = False):
     import publish_promo as pp
     tmp = Path(tempfile.mkdtemp(prefix="cerebral_promo_"))
     src = tmp / "src.duckdb"
@@ -1432,7 +1432,94 @@ def build_promo(dash_path: Path):
         print("  [promo]", ln)
     for t, n in counts.items():
         print(f"  {t:<32}{n:>9,} rows")
+    if keep_src:                       # build_frequency() below reuses it, then deletes it
+        return src
     shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ====================================================================
+# >>> visit rhythm (dash_freq_*) -- one block, see publish_frequency.py
+# 8b. visit rhythm -- the promo fake source again, then the real publish_frequency.
+#     Runs AFTER the promo publisher, so adding to the source here leaves the
+#     Promo Lab numbers untouched. Two additions the publisher needs:
+#       * has_<cat> / net_ex_<cat> columns on fact_basket (worked out from fact_line,
+#         the way tta_etl.py does), for "main category of the first basket";
+#       * a layer of repeat customers with a personal rhythm (the promo baskets pick a
+#         customer at random, so nobody there shops weekly): gaps of 4-21 days, longer
+#         after bigger baskets, a little slower at Union Square, some cross-store visits.
+FREQ_RNG = np.random.default_rng(2718)
+FREQ_REGULARS_PER_STORE = 700
+
+
+def build_frequency(dash_path: Path, src: Path):
+    import publish_frequency as pf
+    from tta_config import BASKET_FLAG_CATEGORIES
+    rng = FREQ_RNG
+    slugs = [(c, c.lower().replace("-", "_")) for c in BASKET_FLAG_CATEGORIES]
+    s = duckdb.connect(str(src))
+    sums = ", ".join(f"sum(net_sales) FILTER (WHERE category = '{c}') AS {g}" for c, g in slugs)
+    flags = ", ".join(f"coalesce(c.{g}, 0) > 0 AS has_{g}, b.basket_net - coalesce(c.{g}, 0) AS net_ex_{g}"
+                      for _, g in slugs)
+    s.execute(f"""CREATE OR REPLACE TABLE fact_basket AS
+                  SELECT b.*, {flags}
+                  FROM fact_basket b LEFT JOIN (SELECT basket_id, {sums} FROM fact_line GROUP BY 1) c USING (basket_id)""")
+    rows, bid = [], 9_000_000
+    cat_names = [c for c, _ in slugs]
+    cat_p = np.array([.42, .2, .16, .14, .04, .04])
+    n_days = (P_LAST - P_FIRST).days
+    for store in STORE_NAMES:
+        for i in range(FREQ_REGULARS_PER_STORE):
+            cust = f"R{store}-{i:05d}"
+            base = float(rng.choice([4, 7, 10, 14, 21], p=[.08, .27, .3, .22, .13])) * (1.2 if store == 4 else 1.0)
+            fav = cat_names[int(rng.choice(len(cat_names), p=cat_p))]
+            if fav != "Flower":
+                base *= 1.25                               # flower-first customers come back sooner
+            off = int(rng.integers(0, n_days - 20)) if rng.random() < .6 else int(rng.integers(0, 14))
+            while off <= n_days:
+                day = P_FIRST + dt.timedelta(days=off)
+                units = int(rng.choice([1, 2, 3, 4, 5, 6], p=[.38, .27, .15, .09, .07, .04]))
+                st_ = store if rng.random() > .08 else int(rng.choice([k for k in STORE_NAMES if k != store]))
+                cat = fav if rng.random() < .7 else cat_names[int(rng.choice(len(cat_names), p=cat_p))]
+                net = round(units * CATS[cat]["price"] * rng.uniform(.8, 1.2), 2)
+                iso = day.isocalendar()
+                bid += 1
+                row = dict(basket_id=bid, store_key=st_,
+                           txn_ts=dt.datetime(day.year, day.month, day.day, int(rng.integers(10, 21)), int(rng.integers(60))),
+                           date_key=int(day.strftime("%Y%m%d")), iso_year=iso[0], iso_week=iso[1],
+                           day_of_week=day.weekday() + 1, channel="In-Store", customer_key=cust, customer_known=True,
+                           basket_net=net, basket_margin=round(net * CATS[cat]["gm"], 2), basket_units=float(units),
+                           basket_lines=min(units, 3), distinct_cats=1, loyalty_redeem=0.0, discount_amt=0.0,
+                           used_redemption=False, is_return=False)
+                for c, g in slugs:
+                    row[f"has_{g}"] = c == cat
+                    row[f"net_ex_{g}"] = 0.0 if c == cat else net
+                rows.append(row)
+                gap = base * (1 + .18 * (min(units, 5) - 1)) * rng.uniform(.6, 1.5)
+                if rng.random() < .1:
+                    gap *= 3                               # the odd long break
+                off += max(1, int(round(gap)))
+    extra = pd.DataFrame(rows)
+    s.register("_extra", extra)
+    s.execute("INSERT INTO fact_basket BY NAME SELECT * FROM _extra")
+    nb = s.execute("SELECT count(*) FROM fact_basket").fetchone()[0]
+    s.close()
+    print(f"  [freq] fake src: {nb:,} baskets ({len(extra):,} from {FREQ_REGULARS_PER_STORE * len(STORE_NAMES):,} "
+          f"repeat customers added)")
+    con = duckdb.connect(str(dash_path))
+    con.execute(f"ATTACH '{src}' AS src (READ_ONLY)")
+    import io, contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        counts = pf.build_frequency(con, src_attached=True)
+        lines = pf.summary_lines(con)
+    con.execute("DETACH src")
+    con.close()
+    for ln in buf.getvalue().splitlines() + lines:
+        print("  [freq]", ln.strip())
+    for t, n in counts.items():
+        print(f"  {t:<32}{n:>9,} rows")
+    shutil.rmtree(src.parent, ignore_errors=True)
+# <<< visit rhythm
 
 
 # ====================================================================
@@ -1472,7 +1559,7 @@ def main():
     build_event_tables(con, ev)
     con.close()
     build_vm(a.out)
-    build_promo(a.out)
+    build_frequency(a.out, build_promo(a.out, keep_src=True))   # visit rhythm reuses the promo fake source
     build_model(a.out)
     con = duckdb.connect(str(a.out))
     n = con.execute("SELECT COUNT(*) FROM duckdb_tables() WHERE table_name LIKE 'dash_%'").fetchone()[0]

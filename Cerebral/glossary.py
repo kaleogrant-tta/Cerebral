@@ -17,6 +17,29 @@ from __future__ import annotations
 
 GLOSSARY: dict[str, str] = {
 
+    # --- visit rhythm (frequency_tab.py) ---------------------------------
+    "visit":
+        "One customer at one store on one day. Two receipts by the same "
+        "person at the same store on the same day are one visit, and returns "
+        "are not visits.",
+
+    "days between visits":
+        "How long a returning customer left it since their previous visit to "
+        "any TTA store. The page shows the median: half of the week's "
+        "returning visits came sooner than this, half later. It describes "
+        "habit; it does not predict when anyone will next come in.",
+
+    "regular":
+        "A customer with three or more visits to a store in the last 26 "
+        "weeks. Someone can be a regular at one store and an occasional "
+        "shopper at another.",
+
+    "first-timer return":
+        "Of the customers first seen in a given week, the share who visited "
+        "again within 30 days. Only weeks with a full 30 days of follow-up "
+        "get a rate; newer weeks are marked as still accruing. First seen "
+        "is approximate, because some people's records are merged later.",
+
     # --- money and volume ------------------------------------------------
     "net sales":
         "Money taken after discounts and loyalty redemptions are subtracted, "
@@ -341,6 +364,16 @@ GLOSSARY: dict[str, str] = {
 
 # Longer notes attached to whole sections rather than single terms.
 SECTIONS: dict[str, str] = {
+
+    # --- visit rhythm (frequency_tab.py) ---------------------------------
+    "visit_rhythm":
+        "How often people come back, store by store. Start with the cards, "
+        "then read each chart as a slow-moving habit: these numbers shift over "
+        "months, not weeks.\n\nThey describe the customers we can follow. They "
+        "do not explain why last week was up or down, and they are not a "
+        "forecast. A gap between two stores can come from who shops there "
+        "(commuters, tourists, neighbours) as much as from anything the store "
+        "does.",
 
     "revenue_traffic":
         "Two things at once: bars are money, the line is number of "

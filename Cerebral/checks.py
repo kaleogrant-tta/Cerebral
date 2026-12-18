@@ -465,6 +465,57 @@ def check_promo_leak(dash):
     report("promo tables: no identifier columns", PASS if not bad else FAIL,
            f"{len(have)} tables scanned" + (f"; {bad}" if bad else ""))
 
+# ------------------------------------------------------- visit rhythm (2026-12)
+FREQ_SKIP = "dash file has no dash_freq_* tables - publish_frequency.py has not run on it"
+FREQ_TABLES = ["dash_freq_store_week", "dash_freq_regulars", "dash_freq_newcomer",
+               "dash_freq_newcomer_cat", "dash_freq_by_size", "dash_freq_meta"]
+FREQ_LAG_WEEKS_OK = 1
+
+def check_frequency(dash):
+    """publish_frequency.py wrote its tables, they are not empty, the weekly ones
+    reach the latest sales week (FAIL when more than one week behind), no column
+    looks like a customer identifier, and the rates are inside 0-1. Absent tables
+    are a WARN: the step is missing from the refresh, the rest of the file is fine."""
+    have = tables(dash)
+    missing = [t for t in FREQ_TABLES if t not in have]
+    if len(missing) == len(FREQ_TABLES):
+        report("visit rhythm tables present", WARN, FREQ_SKIP); return
+    if missing:
+        report("visit rhythm tables present", FAIL, f"missing {missing} - the publish step stopped part-way"); return
+    report("visit rhythm tables present", PASS, f"{len(FREQ_TABLES)} tables")
+    from publish_frequency import leak_check
+    bad = leak_check(dash)
+    report("visit rhythm: no identifier columns", PASS if not bad else FAIL,
+           f"{len([t for t in have if t.startswith('dash_freq_')])} tables scanned" + (f"; {bad}" if bad else ""))
+    ry, rw = latest_yw(dash, "dash_brand_week")
+    for t in ("dash_freq_store_week", "dash_freq_regulars", "dash_freq_newcomer"):
+        n = q1(dash, f"select count(*) from {t}")
+        if n == 0:
+            report(f"visit rhythm: {t} has rows", FAIL, "empty - no cell reached the 25-customer minimum, or the build read no visits")
+            continue
+        y, w = latest_yw(dash, t)
+        lag = yw_ord(ry, rw) - yw_ord(y, w)
+        report(f"visit rhythm: {t} reaches the latest sales week", PASS if lag <= FREQ_LAG_WEEKS_OK else FAIL,
+               f"{_ym(y, w)} vs sales {_ym(ry, rw)}" + (f" ({lag}w behind)" if lag > 0 else ""))
+    for t in ("dash_freq_by_size", "dash_freq_newcomer_cat"):
+        n = q1(dash, f"select count(*) from {t}")
+        report(f"visit rhythm: {t} has rows", PASS if n > 0 else WARN,
+               f"{n:,} rows" + ("" if n else " (needs 60+ days of history / net_ex_<cat> columns on fact_basket)"))
+    mn = q1(dash, "select min_customers from dash_freq_meta")
+    small = q1(dash, "select (select count(*) from dash_freq_store_week where customers < 25)"
+                     " + (select count(*) from dash_freq_regulars where regulars < 25)"
+                     " + (select count(*) from dash_freq_newcomer where newcomers < 25)"
+                     " + (select count(*) from dash_freq_newcomer_cat where newcomers < 25)"
+                     " + (select count(*) from dash_freq_by_size where customers < 25)")
+    report("visit rhythm: no cell under 25 customers", PASS if small == 0 and mn >= 25 else FAIL,
+           f"{small} rows under 25; built with a minimum of {mn}")
+    z = q1(dash, "select (select count(*) from dash_freq_newcomer where not accruing and (rate_30d_any is null"
+                 " or rate_30d_any < 0 or rate_30d_any > 1 or rate_30d_same > rate_30d_any + 1e-9))"
+                 " + (select count(*) from dash_freq_newcomer where accruing and rate_30d_any is not null)"
+                 " + (select count(*) from dash_freq_store_week where median_gap_days < 0"
+                 " or first_visit_share < 0 or first_visit_share > 1)")
+    report("visit rhythm: rates in range, open cohorts carry no rate", PASS if z == 0 else FAIL, f"{z} rows")
+
 # ------------------------------------------------------------------- main
 # ------------------------------------------------------------------ model lab
 MODEL_SKIP = "publish_model.py has not run on this file"
@@ -555,6 +606,8 @@ def main():
     run("promo leak", check_promo_leak, dash)
     print("-- model lab")
     run("model tables", check_model_tables, dash)
+    print("-- visit rhythm")
+    run("visit rhythm", check_frequency, dash)
 
     counts = {s: sum(1 for _, st, _ in RESULTS if st == s) for s in (PASS, FAIL, WARN, SKIP)}
     print(f"== {counts[PASS]} pass, {counts[FAIL]} fail, {counts[WARN]} warn, {counts[SKIP]} skip")

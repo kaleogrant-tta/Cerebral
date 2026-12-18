@@ -5069,6 +5069,13 @@ def section_retention():
                      heading=heading, table_exists=table_exists)
 
 
+# --------------------------------------------- visit rhythm
+def section_visit_rhythm():
+    from frequency_tab import render_frequency as _render_frequency
+    _render_frequency(q=q, keys=keys, stores=STORES, heading=heading,
+                      table_exists=table_exists, howto=howto)
+
+
 # --------------------------------------------------- events
 def section_events():
     render_events(q=q, keys=keys, stores=STORES,
@@ -5178,6 +5185,7 @@ NAV = [
     ("Discounting",         "discounting",    section_discounting),
     ("Loyalty",             "loyalty",        section_loyalty),
     ("Retention",           "retention",      section_retention),
+    ("Visit rhythm",        "visit-rhythm",   section_visit_rhythm),
     ("Events",              "events",         section_events),
     ("Audiences",           "audiences",      section_audiences),
     ("Takeovers",           "takeovers",      section_takeovers),
@@ -5200,7 +5208,7 @@ _NAV_FN = {n[0]: n[2] for n in NAV}
 NAV_GROUPS = [
     ("Overview",  ["Charts", "Insights", "GM Scorecard"]),
     ("Products",  ["Brands", "Brand Efficiency", "Accessories", "Visual Merch"]),
-    ("Customers", ["Loyalty", "Retention", "Audiences", "Redemptions", "Discounting"]),
+    ("Customers", ["Loyalty", "Retention", "Visit rhythm", "Audiences", "Redemptions", "Discounting"]),
     ("Marketing", ["Takeovers", "Promo Lab", "Events"]),
     ("Forecast",  ["Projections", "Model Lab"]),
     ("Help",      ["What the terms mean"]),

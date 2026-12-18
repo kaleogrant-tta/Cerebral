@@ -5,6 +5,8 @@ holds what you cannot work out from the code.
 
 ## Layout
 - The app and every script live in `Cerebral/`. The app is `Cerebral/cerebral_public.py`.
+- `archive/root-legacy/` holds old copies that used to sit at the repo root.
+  Nothing runs from there; do not edit or import them.
 - Real data is never in the repo. `tta.duckdb` (source) and `cerebral_dash.duckdb`
   (what the app reads) are git-ignored and live on Google Drive.
 

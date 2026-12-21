@@ -82,6 +82,21 @@ jobs:
       - name: Publish promo tables
         run: python publish_promo.py --src /tmp/tta_work/tta.duckdb --dash cerebral_dash.duckdb
 
+      # Visit rhythm tables (dash_freq_*): days between visits, regulars and
+      # first-timer return by store. Aggregates only. The publish is
+      # all-or-nothing, so if this step fails the dash file is untouched, the
+      # tab shows "not published yet" and the checks report a WARN - a problem
+      # in this one tab never blocks the rest of the dashboard.
+      - name: Publish visit rhythm tables
+        continue-on-error: true
+        run: python publish_frequency.py --src /tmp/tta_work/tta.duckdb --dash cerebral_dash.duckdb
+
+      # Win-back tables (dash_winback_*): how many lapsed buyers come back on
+      # their own, by store x category and month. Same all-or-nothing rule.
+      - name: Publish win-back tables
+        continue-on-error: true
+        run: python publish_winback.py --src /tmp/tta_work/tta.duckdb --dash cerebral_dash.duckdb
+
       # Model Lab tables (dash_model_*) and the TL;DR feed (dash_insights):
       # per store x category regressions on the finished dash file (reads
       # nothing but the dash file). Prints a row count per table.

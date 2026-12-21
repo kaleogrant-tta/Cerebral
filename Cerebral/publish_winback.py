@@ -111,6 +111,7 @@ function so dev/test_winback.py can check it by hand.
 from __future__ import annotations
 
 import argparse
+import os
 import datetime as dt
 import re
 import sys
@@ -206,6 +207,22 @@ def leak_check(con) -> list[str]:
 # ---------------------------------------------------------------------------
 def build_winback(con, src_attached: bool = True, min_customers: int = MIN_CUSTOMERS,
                   pool_months: int = POOL_MONTHS) -> dict:
+    """All-or-nothing wrapper: if any stage fails, the dash file is left exactly
+    as it was (no half-written dash_winback_* tables, no customer-level temp
+    tables), so one failed feature cannot block the rest of the Monday upload."""
+    con.execute("BEGIN TRANSACTION")
+    try:
+        out = _build_winback(con, src_attached=src_attached, min_customers=min_customers,
+                             pool_months=pool_months)
+        con.execute("COMMIT")
+        return out
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+
+
+def _build_winback(con, src_attached: bool = True, min_customers: int = MIN_CUSTOMERS,
+                   pool_months: int = POOL_MONTHS) -> dict:
     """Write the dash_winback_* tables into the database `con` is connected to.
 
     src_attached=True: fact_line / fact_basket are read from the attached
@@ -450,6 +467,11 @@ def main() -> int:
         print(f"{a.dash} not found -- run publish.py first"); return 1
     t0 = time.time()
     con = duckdb.connect(str(a.dash))
+    # Optional memory cap for a small PC: set CEREBRAL_DUCKDB_MEMORY (e.g. 2GB).
+    # No cap by default - a cap that is too low makes DuckDB stop rather than slow down.
+    if os.environ.get("CEREBRAL_DUCKDB_MEMORY"):
+        con.execute(f"SET memory_limit = '{os.environ['CEREBRAL_DUCKDB_MEMORY']}'")
+    con.execute("SET preserve_insertion_order = false")
     con.execute(f"ATTACH '{a.src}' AS src (READ_ONLY)")
     print(f"== publish_winback  src={a.src}  dash={a.dash}")
     counts = build_winback(con, src_attached=True, min_customers=a.min_customers)

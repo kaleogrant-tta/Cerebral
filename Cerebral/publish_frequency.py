@@ -102,6 +102,7 @@ TABLES (column names are the contract with frequency_tab.py)
 from __future__ import annotations
 
 import argparse
+import os
 import datetime as dt
 import re
 import sys
@@ -250,35 +251,43 @@ def _store_week(con, last_week: dt.date, min_customers: int):
 
 def _regulars(con, first_week: dt.date, last_week: dt.date, min_customers: int,
               window_weeks: int, asof_weeks: int, min_window_weeks: int, min_visits: int):
-    """Each customer-store-week row is copied to the as-of weeks whose trailing
-    window contains it (k = 0..window_weeks-1 weeks later), then counted once
-    per as-of week. An equi-join, so it stays cheap on the full history."""
+    """One small query per as-of week over a customer-store-week table.
+
+    The first version copied every customer-week to each of the 26 as-of weeks
+    whose window contains it and grouped the lot in one statement. On the real
+    database (Dec 2026 trial) that needed more memory than the PC had. Looping
+    over at most 52 as-of weeks gives the same numbers with a small, flat
+    memory footprint."""
+    W, mv = int(window_weeks), int(min_visits)
     first_asof = max(last_week - dt.timedelta(weeks=asof_weeks - 1),
                      first_week + dt.timedelta(weeks=min_window_weeks - 1))
     con.execute(f"""
+        CREATE OR REPLACE TEMP TABLE fq_cw AS
+        SELECT customer_key, store_key, week_start, count(*) AS v, sum(net) AS n
+        FROM fq_all
+        WHERE week_start <= ? AND week_start > ?::DATE - INTERVAL ({W} * 7) DAY
+        GROUP BY 1, 2, 3""", [last_week, first_asof])
+    con.execute("""
+        CREATE OR REPLACE TEMP TABLE fq_reg (
+            asof_week DATE, store_key INTEGER, weeks_in_window INTEGER, customers BIGINT,
+            regulars BIGINT, avg_visits DOUBLE, avg_spend DOUBLE, weekly_plus BIGINT)""")
+    asof = first_asof
+    while asof <= last_week:
+        weeks_in_window = min(W, (asof - first_week).days // 7 + 1)
+        con.execute(f"""
+            INSERT INTO fq_reg
+            SELECT ?::DATE, store_key, ?::INTEGER, count(*),
+                   count(*) FILTER (WHERE v >= {mv}),
+                   avg(v) FILTER (WHERE v >= {mv}),
+                   avg(n) FILTER (WHERE v >= {mv}),
+                   count(*) FILTER (WHERE v >= {mv} AND v >= ?)
+            FROM (SELECT store_key, customer_key, sum(v) AS v, sum(n) AS n
+                  FROM fq_cw WHERE week_start BETWEEN ? AND ? GROUP BY 1, 2)
+            GROUP BY store_key""",
+                    [asof, weeks_in_window, weeks_in_window, asof - dt.timedelta(weeks=W - 1), asof])
+        asof += dt.timedelta(weeks=1)
+    con.execute(f"""
         CREATE OR REPLACE TABLE dash_freq_regulars AS
-        WITH cw AS (
-            SELECT customer_key, store_key, week_start, count(*) AS v, sum(net) AS n
-            FROM fq_all
-            WHERE week_start <= ? AND week_start > ?::DATE - INTERVAL ({int(window_weeks)} * 7) DAY
-            GROUP BY 1, 2, 3),
-        ex AS (
-            SELECT customer_key, store_key, (week_start + k::INTEGER * 7)::DATE AS asof_week, v, n
-            FROM cw, generate_series(0, {int(window_weeks) - 1}) AS g(k)
-            WHERE week_start + k::INTEGER * 7 BETWEEN ? AND ?),
-        per AS (
-            SELECT asof_week, store_key, customer_key, sum(v) AS v, sum(n) AS n
-            FROM ex GROUP BY 1, 2, 3),
-        a AS (
-            SELECT asof_week, store_key,
-                   least({int(window_weeks)}, date_diff('week', ?::DATE, asof_week) + 1)::INTEGER AS weeks_in_window,
-                   count(*) AS customers,
-                   count(*) FILTER (WHERE v >= {int(min_visits)}) AS regulars,
-                   avg(v) FILTER (WHERE v >= {int(min_visits)}) AS avg_visits,
-                   avg(n) FILTER (WHERE v >= {int(min_visits)}) AS avg_spend,
-                   count(*) FILTER (WHERE v >= {int(min_visits)} AND v >= least({int(window_weeks)},
-                                    date_diff('week', ?::DATE, asof_week) + 1)) AS weekly_plus
-            FROM per GROUP BY 1, 2)
         SELECT store_key::INTEGER AS store_key,
                isoyear(asof_week)::INTEGER AS iso_year, weekofyear(asof_week)::INTEGER AS iso_week,
                asof_week AS week_start,
@@ -288,9 +297,8 @@ def _regulars(con, first_week: dt.date, last_week: dt.date, min_customers: int,
                customers, regulars,
                avg_visits::DOUBLE AS avg_visits, avg_spend::DOUBLE AS avg_spend,
                weekly_plus * 1.0 / regulars AS weekly_plus_share
-        FROM a WHERE regulars >= {int(min_customers)}
-        ORDER BY store_key, asof_week""",
-                [last_week, first_asof, first_asof, last_week, first_week, first_week])
+        FROM fq_reg WHERE regulars >= {int(min_customers)}
+        ORDER BY store_key, asof_week""")
 
 
 def _newcomers(con, last_day: dt.date, last_week: dt.date, min_customers: int,
@@ -404,6 +412,33 @@ def build_frequency(con, src_attached: bool = True, min_customers: int = MIN_CUS
     print(f"  visits {n_visits:,} ({first_day} -> {last_day}); last complete week starts {last_week}; "
           f"first-basket category {'available' if has_cat else 'NOT available (no net_ex_ columns)'}")
 
+    # Publish all-or-nothing: a crash part-way must not leave half the tables behind
+    # (the checks would then block the whole Monday upload for one new feature).
+    con.execute("BEGIN TRANSACTION")
+    try:
+        _publish_tables(con, first_day, last_day, first_week, last_week, n_visits, has_cat, min_customers,
+                        window_weeks, regular_asof_weeks, min_window_weeks, regular_min_visits,
+                        return_days, next_days)
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    finally:
+        for t in TEMP_TABLES:
+            con.execute(f"DROP TABLE IF EXISTS {t}")
+
+    bad = leak_check(con)
+    if bad:
+        raise RuntimeError("dash_freq_* tables carry identifier-looking columns: " + ", ".join(bad))
+    return {t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
+
+
+TEMP_TABLES = ("fq_visit", "fq_cday", "fq_all", "fq_new", "fq_cw", "fq_reg")
+
+
+def _publish_tables(con, first_day, last_day, first_week, last_week, n_visits, has_cat, min_customers,
+                    window_weeks, regular_asof_weeks, min_window_weeks, regular_min_visits,
+                    return_days, next_days):
     _store_week(con, last_week, min_customers)
     _regulars(con, first_week, last_week, min_customers, window_weeks, regular_asof_weeks,
               min_window_weeks, regular_min_visits)
@@ -419,13 +454,6 @@ def build_frequency(con, src_attached: bool = True, min_customers: int = MIN_CUS
                 [first_day, last_day, last_week, last_week, last_week, min_customers, window_weeks,
                  regular_min_visits, return_days, next_days, n_visits, has_cat,
                  dt.datetime.now().replace(microsecond=0)])
-    for t in ("fq_visit", "fq_cday", "fq_all", "fq_new"):
-        con.execute(f"DROP TABLE IF EXISTS {t}")
-
-    bad = leak_check(con)
-    if bad:
-        raise RuntimeError("dash_freq_* tables carry identifier-looking columns: " + ", ".join(bad))
-    return {t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
 
 
 def summary_lines(con) -> list:
@@ -477,6 +505,11 @@ def main() -> int:
         print(f"{a.dash} not found -- run publish.py first"); return 1
     t0 = time.time()
     con = duckdb.connect(str(a.dash))
+    # Optional memory cap for a small PC: set CEREBRAL_DUCKDB_MEMORY (e.g. 2GB).
+    # No cap by default - a cap that is too low makes DuckDB stop rather than slow down.
+    if os.environ.get("CEREBRAL_DUCKDB_MEMORY"):
+        con.execute(f"SET memory_limit = '{os.environ['CEREBRAL_DUCKDB_MEMORY']}'")
+    con.execute("SET preserve_insertion_order = false")
     con.execute(f"ATTACH '{a.src}' AS src (READ_ONLY)")
     print(f"== publish_frequency  src={a.src}  dash={a.dash}")
     counts = build_frequency(con, src_attached=True)

@@ -281,3 +281,19 @@ def test_no_identifier_columns_and_no_temp_tables_left():
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+def test_a_crash_part_way_leaves_no_tables_behind(monkeypatch):
+    """The publish is all-or-nothing: if one stage fails, no dash_freq_* table
+    and no customer-level temp table is left in the file."""
+    con = make_src()
+
+    def boom(*a, **k):
+        raise MemoryError("planted failure")
+
+    monkeypatch.setattr(pf, "_newcomers", boom)
+    with pytest.raises(MemoryError):
+        build(con)
+    left = con.execute("select count(*) from duckdb_tables() "
+                       "where table_name like 'dash_freq_%' or table_name like 'fq_%'").fetchone()[0]
+    assert left == 0

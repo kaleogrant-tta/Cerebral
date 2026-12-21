@@ -56,6 +56,11 @@ TABLES (column names are the contract with frequency_tab.py)
                            earlier visit (NULL under 25 back_customers)
       first_visit_share    share of the week's visits that are the customer's
                            first ever (any store)
+      median_gap_days_90   the same median over returns within GAP_CAP_DAYS (90)
+                           only: the rhythm of customers who are still active
+      long_gap_share       share of returning visits after more than 90 days
+      median_gap_days_26w  the capped median pooled over the trailing 26 weeks
+                           (last REGULAR_ASOF_WEEKS weeks; NULL earlier)
   dash_freq_regulars       store x as-of week (the last REGULAR_ASOF_WEEKS
                            complete weeks), each over the WINDOW_WEEKS (26)
                            complete weeks ending with that week
@@ -122,6 +127,7 @@ TABLES = [
     "dash_freq_newcomer_cat", "dash_freq_by_size", "dash_freq_meta",
 ]
 MIN_CUSTOMERS = 25        # small-cell rule: nothing built from fewer customers is published
+GAP_CAP_DAYS = 90         # a return after more than this is a long absence, not part of the rhythm
 WINDOW_WEEKS = 26         # trailing window for regulars, first-category and basket-size tables
 REGULAR_MIN_VISITS = 3    # visits at a store in the window that make a "regular"
 REGULAR_ASOF_WEEKS = 52   # how many as-of weeks of dash_freq_regulars to publish
@@ -229,7 +235,32 @@ def _build_visits(con, S: str, cats: list) -> bool:
 # ---------------------------------------------------------------------------
 # stage 2: the published tables
 # ---------------------------------------------------------------------------
-def _store_week(con, last_week: dt.date, min_customers: int):
+def _store_week(con, first_week: dt.date, last_week: dt.date, min_customers: int,
+                window_weeks: int = WINDOW_WEEKS, asof_weeks: int = REGULAR_ASOF_WEEKS,
+                gap_cap: int = GAP_CAP_DAYS):
+    """Weekly visits and days-between-visits per store.
+
+    median_gap_days       every returning visit that week, however long the absence
+    median_gap_days_90    only returns within `gap_cap` days: the visiting rhythm of
+                          customers who are still active (matches the Nov 2026 probe)
+    long_gap_share        share of returning visits that came after more than `gap_cap` days
+    median_gap_days_26w   the capped median pooled over the trailing `window_weeks` weeks,
+                          so one unusual week does not set the headline (last `asof_weeks` weeks)
+    """
+    cap, mn, W = int(gap_cap), int(min_customers), int(window_weeks)
+    con.execute("""
+        CREATE OR REPLACE TEMP TABLE fq_gap26 (store_key INTEGER, week_start DATE,
+                                               med DOUBLE, back_customers BIGINT)""")
+    asof = max(last_week - dt.timedelta(weeks=asof_weeks - 1), first_week)
+    while asof <= last_week:
+        con.execute(f"""
+            INSERT INTO fq_gap26
+            SELECT store_key, ?::DATE, median(date_diff('day', prev_day, day)), count(DISTINCT customer_key)
+            FROM fq_all
+            WHERE week_start BETWEEN ? AND ? AND prev_day IS NOT NULL
+              AND date_diff('day', prev_day, day) <= {cap}
+            GROUP BY store_key""", [asof, asof - dt.timedelta(weeks=W - 1), asof])
+        asof += dt.timedelta(weeks=1)
     con.execute(f"""
         CREATE OR REPLACE TABLE dash_freq_store_week AS
         WITH a AS (
@@ -238,15 +269,27 @@ def _store_week(con, last_week: dt.date, min_customers: int):
                    count(DISTINCT customer_key) AS customers,
                    count(DISTINCT customer_key) FILTER (WHERE prev_day IS NOT NULL) AS back_customers,
                    median(date_diff('day', prev_day, day)) FILTER (WHERE prev_day IS NOT NULL) AS med,
+                   count(DISTINCT customer_key) FILTER (
+                       WHERE prev_day IS NOT NULL AND date_diff('day', prev_day, day) <= {cap}) AS back_customers_90,
+                   median(date_diff('day', prev_day, day)) FILTER (
+                       WHERE prev_day IS NOT NULL AND date_diff('day', prev_day, day) <= {cap}) AS med90,
+                   count(*) FILTER (WHERE prev_day IS NOT NULL) AS back_visits,
+                   count(*) FILTER (
+                       WHERE prev_day IS NOT NULL AND date_diff('day', prev_day, day) > {cap}) AS long_visits,
                    count(*) FILTER (WHERE day = first_day) AS firsts
             FROM fq_all WHERE week_start <= ? GROUP BY 1, 2)
-        SELECT store_key::INTEGER AS store_key,
-               isoyear(week_start)::INTEGER AS iso_year, weekofyear(week_start)::INTEGER AS iso_week, week_start,
-               visits, customers, back_customers,
-               CASE WHEN back_customers >= {int(min_customers)} THEN med::DOUBLE END AS median_gap_days,
-               firsts * 1.0 / visits AS first_visit_share
-        FROM a WHERE customers >= {int(min_customers)}
-        ORDER BY store_key, week_start""", [last_week])
+        SELECT a.store_key::INTEGER AS store_key,
+               isoyear(a.week_start)::INTEGER AS iso_year, weekofyear(a.week_start)::INTEGER AS iso_week,
+               a.week_start,
+               visits, customers, a.back_customers,
+               CASE WHEN a.back_customers >= {mn} THEN a.med::DOUBLE END AS median_gap_days,
+               firsts * 1.0 / visits AS first_visit_share,
+               CASE WHEN back_customers_90 >= {mn} THEN med90::DOUBLE END AS median_gap_days_90,
+               CASE WHEN a.back_customers >= {mn} THEN long_visits * 1.0 / back_visits END AS long_gap_share,
+               CASE WHEN g.back_customers >= {mn} THEN g.med END AS median_gap_days_26w
+        FROM a LEFT JOIN fq_gap26 g ON g.store_key = a.store_key AND g.week_start = a.week_start
+        WHERE customers >= {mn}
+        ORDER BY a.store_key, a.week_start""", [last_week])
 
 
 def _regulars(con, first_week: dt.date, last_week: dt.date, min_customers: int,
@@ -433,24 +476,25 @@ def build_frequency(con, src_attached: bool = True, min_customers: int = MIN_CUS
     return {t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
 
 
-TEMP_TABLES = ("fq_visit", "fq_cday", "fq_all", "fq_new", "fq_cw", "fq_reg")
+TEMP_TABLES = ("fq_visit", "fq_cday", "fq_all", "fq_new", "fq_cw", "fq_reg", "fq_gap26")
 
 
 def _publish_tables(con, first_day, last_day, first_week, last_week, n_visits, has_cat, min_customers,
                     window_weeks, regular_asof_weeks, min_window_weeks, regular_min_visits,
                     return_days, next_days):
-    _store_week(con, last_week, min_customers)
+    _store_week(con, first_week, last_week, min_customers, window_weeks, regular_asof_weeks)
     _regulars(con, first_week, last_week, min_customers, window_weeks, regular_asof_weeks,
               min_window_weeks, regular_min_visits)
     _newcomers(con, last_day, last_week, min_customers, return_days, window_weeks, has_cat)
     _by_size(con, first_day, last_day, min_customers, next_days, window_weeks)
-    con.execute("""
+    con.execute(f"""
         CREATE OR REPLACE TABLE dash_freq_meta AS
         SELECT ?::DATE AS first_day, ?::DATE AS last_day, ?::DATE AS last_week_start,
                isoyear(?::DATE)::INTEGER AS iso_year, weekofyear(?::DATE)::INTEGER AS iso_week,
                ?::INTEGER AS min_customers, ?::INTEGER AS window_weeks,
                ?::INTEGER AS regular_min_visits, ?::INTEGER AS return_days, ?::INTEGER AS next_days,
-               ?::BIGINT AS visits, ?::BOOLEAN AS has_first_category, ?::TIMESTAMP AS built_at""",
+               ?::BIGINT AS visits, ?::BOOLEAN AS has_first_category, ?::TIMESTAMP AS built_at,
+               {GAP_CAP_DAYS}::INTEGER AS gap_cap_days""",
                 [first_day, last_day, last_week, last_week, last_week, min_customers, window_weeks,
                  regular_min_visits, return_days, next_days, n_visits, has_cat,
                  dt.datetime.now().replace(microsecond=0)])
@@ -460,13 +504,16 @@ def summary_lines(con) -> list:
     """A few plain lines for the refresh log: the latest numbers per store."""
     out = []
     rows = con.execute("""
-        SELECT w.store_key, w.iso_year, w.iso_week, w.visits, w.median_gap_days, w.first_visit_share
+        SELECT w.store_key, w.iso_year, w.iso_week, w.visits, w.median_gap_days, w.first_visit_share,
+               w.median_gap_days_90, w.median_gap_days_26w, w.long_gap_share
         FROM dash_freq_store_week w
         WHERE w.week_start = (SELECT max(week_start) FROM dash_freq_store_week)
         ORDER BY w.store_key""").fetchall()
-    for sk, y, w, v, med, fs in rows:
-        out.append(f"  store {sk}  {y}-W{w:02d}  visits {v:>7,}  median gap "
-                   f"{'  n/a' if med is None else f'{med:5.1f}'} days  first-ever {fs:.1%}")
+    f1 = lambda x: "  n/a" if x is None else f"{x:5.1f}"
+    for sk, y, w, v, med, fs, m90, m26, lg in rows:
+        out.append(f"  store {sk}  {y}-W{w:02d}  visits {v:>7,}  days between visits: within-90d {f1(m90)}"
+                   f" (26-wk {f1(m26)}), all returns {f1(med)}; back after 90+ days "
+                   f"{'n/a' if lg is None else f'{lg:.1%}'}; first-ever {fs:.1%}")
     rows = con.execute("""
         SELECT store_key, regulars, avg_visits, avg_spend, weekly_plus_share
         FROM dash_freq_regulars

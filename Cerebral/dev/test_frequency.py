@@ -297,3 +297,33 @@ def test_a_crash_part_way_leaves_no_tables_behind(monkeypatch):
     left = con.execute("select count(*) from duckdb_tables() "
                        "where table_name like 'dash_freq_%' or table_name like 'fq_%'").fetchone()[0]
     assert left == 0
+
+
+def test_days_between_visits_capped_at_90_and_pooled(monkeypatch):
+    """Week of Mon 1 Jun 2026 at store 1 has three returning visits with gaps of
+    147, 7 and 15 days. Every return: median 15. Returns within 90 days (7, 15):
+    median 11, and 1 of 3 returning visits is a long absence. Pooled over the
+    4-week window (gaps 7, 15 and T's 9 from the week of 18 May): median 9."""
+    rows = [
+        ("P", 1, "2026-01-05", 12, 20.0, 1, "flower", False),
+        ("P", 1, "2026-06-01", 12, 20.0, 1, "flower", False),   # back after 147 days
+        ("Q", 1, "2026-05-25", 12, 20.0, 1, "flower", False),
+        ("Q", 1, "2026-06-01", 12, 20.0, 1, "flower", False),   # 7 days
+        ("R", 1, "2026-05-18", 12, 20.0, 1, "flower", False),
+        ("R", 1, "2026-06-02", 12, 20.0, 1, "flower", False),   # 15 days
+        ("T", 1, "2026-05-12", 12, 20.0, 1, "flower", False),
+        ("T", 1, "2026-05-21", 12, 20.0, 1, "flower", False),   # 9 days, an earlier week
+        ("Z", 1, "2026-06-07", 12, 5.0, 1, "flower", False),    # Sunday: completes the week
+    ]
+    monkeypatch.setattr(sys.modules[__name__], "ROWS", rows)
+    assert pf.GAP_CAP_DAYS == 90
+    con = build()
+    w = week(con, 1, D(2026, 6, 1))
+    assert w["median_gap_days"] == 15
+    assert w["median_gap_days_90"] == 11
+    assert w["long_gap_share"] == pytest.approx(1 / 3)
+    assert w["median_gap_days_26w"] == 9
+    # the week of 18 May has one capped return (T, 9 days) and nothing longer
+    w2 = week(con, 1, D(2026, 5, 18))
+    assert w2["median_gap_days_90"] == 9 and w2["long_gap_share"] == 0
+    assert row(con, "SELECT gap_cap_days FROM dash_freq_meta")["gap_cap_days"] == 90

@@ -196,16 +196,39 @@ def render_frequency(q, keys, stores, heading=None, table_exists=None, howto=Non
     withheld = f"withheld (under {min_n} customers)"
     reg_weeks = int(f_rg.weeks_in_window) if f_rg is not None else win
 
-    cards = [
-        ui.kpi(f"Median days between visits, {focus_name}",
-               _days(f_wk.median_gap_days) if f_wk is not None else None,
-               note=" \u00b7 ".join(x for x in (
-                   f"week {wk_lbl}" if wk_lbl else None,
-                   _vs(_days(c_wk.median_gap_days)) if c_wk is not None else None,
-                   withheld if f_wk is None else None) if x),
-               help="Of the visits in the latest complete week by customers who had been in before, "
+    # Days between visits: prefer the steadier figure (returns within the cap, pooled over
+    # the trailing window); fall back for a data file built before those columns existed.
+    has_26w, has_90 = "median_gap_days_26w" in wk.columns, "median_gap_days_90" in wk.columns
+    gap_cap = int(m.get("gap_cap_days", 90) or 90) if len(meta) else 90
+    week_col = "median_gap_days_90" if has_90 else "median_gap_days"
+
+    def _gap(row):
+        for c in ("median_gap_days_26w", "median_gap_days_90", "median_gap_days"):
+            if c in row.index and pd.notna(row[c]):
+                return row[c]
+        return None
+
+    if has_26w:
+        gap_basis = f"last {win} weeks, returns within {gap_cap} days"
+        gap_help = (f"Over the last {win} complete weeks, of the visits by customers who had been in during "
+                    f"the previous {gap_cap} days, half came back sooner than this many days after their "
+                    f"previous visit (to any store) and half later. Returns after more than {gap_cap} days "
+                    f"are a long absence, not part of the usual rhythm, and are counted separately below. "
+                    f"First-ever visits are left out.")
+    else:
+        gap_basis = f"week {wk_lbl}" if wk_lbl else None
+        gap_help = ("Of the visits in the latest complete week by customers who had been in before, "
                     "half came back sooner than this many days after their previous visit (to any store) "
-                    "and half later. First-ever visits have no previous visit and are left out."),
+                    "and half later. First-ever visits have no previous visit and are left out.")
+
+    cards = [
+        ui.kpi(f"Typical days between visits, {focus_name}",
+               _days(_gap(f_wk)) if f_wk is not None else None,
+               note=" \u00b7 ".join(x for x in (
+                   gap_basis,
+                   _vs(_days(_gap(c_wk))) if c_wk is not None else None,
+                   withheld if f_wk is None else None) if x),
+               help=gap_help),
         ui.kpi(f"Visits per regular, last {reg_weeks} weeks",
                _num(f_rg.avg_visits, 1) if f_rg is not None else None,
                note=" \u00b7 ".join(x for x in (
@@ -241,20 +264,25 @@ def render_frequency(q, keys, stores, heading=None, table_exists=None, howto=Non
 
     # ---- median days between visits, over time ----------------------------
     S("Days between visits, week by week")
-    g = _last_weeks(wk[wk.median_gap_days.notna()])
+    g = _last_weeks(wk[wk[week_col].notna()])
     if g.empty:
         ui.empty(f"No week has {min_n} returning customers yet, so there is no median to show.")
     else:
-        fig = px.line(g.sort_values(["store", "week_start"]), x="week_start", y="median_gap_days",
+        y_label = (f"Median days since previous visit (returns within {gap_cap} days)" if has_90
+                   else "Median days since previous visit")
+        fig = px.line(g.sort_values(["store", "week_start"]), x="week_start", y=week_col,
                       color="store", color_discrete_map=colors, category_orders={"store": order},
-                      labels={"median_gap_days": "Median days since previous visit", "week_start": "",
-                              "store": ""})
+                      labels={week_col: y_label, "week_start": "", "store": ""})
         fig.update_traces(selector=dict(name=CHAIN), line=dict(dash="dot"))
         fig.update_yaxes(rangemode="tozero")
         charts.show(fig, key="freq_gap", kind="line")
         note = ("Each point: for that week's visits by customers who had been in before, the middle "
                 "number of days since their previous visit to any store. A lower line means that store's "
-                "returning visitors had been in more recently. It leaves out first-ever visits, says "
+                "returning visitors had been in more recently. "
+                + (f"Returns after more than {gap_cap} days are left out here, because one long-absent "
+                   f"customer coming back says nothing about how often active customers visit; the table "
+                   f"below shows how many there were. " if has_90 else "")
+                + "It leaves out first-ever visits, says "
                 "nothing about customers who did not come that week, and does not tell you how busy "
                 "the week was.")
         first_day = pd.to_datetime(m.get("first_day")) if len(meta) else pd.NaT
@@ -269,7 +297,11 @@ def render_frequency(q, keys, stores, heading=None, table_exists=None, howto=Non
                 "Store": latest.store,
                 "Visits": latest.visits.map(_num),
                 "Customers": latest.customers.map(_num),
-                "Median days since previous visit": latest.median_gap_days.map(_days),
+                **({f"Median days, returns within {gap_cap} days": latest.median_gap_days_90.map(_days),
+                    f"Same, pooled over {win} weeks": latest.median_gap_days_26w.map(_days),
+                    f"Returning visits after {gap_cap}+ days": latest.long_gap_share.map(_pct)}
+                   if has_26w else {}),
+                "Median days, every returning visit": latest.median_gap_days.map(_days),
                 "Visits that were a first-ever visit": latest.first_visit_share.map(_pct),
             }), hide_index=True)
             st.caption("\"All stores\" treats the four stores as one shop, so a customer who visits two "

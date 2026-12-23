@@ -842,7 +842,7 @@ def section_charts():
     # call. Ignores the "Weeks shown" slider on purpose; follows the store
     # filter. Everything below the toggle is the usual windowed view.
     wow = st.toggle(
-        "Week over week", value=False, key="wow_view",
+        "Week over week", value=True, key="wow_view",
         help="Compare one week with the week immediately before it and "
              "nothing else. The window slider does not apply here.")
     if wow:
@@ -920,7 +920,10 @@ def section_charts():
                                      fixedrange=True),
                           yaxis2=dict(title="Baskets", overlaying="y",
                                       side="right", showgrid=False,
-                                      tickformat=",.0f", fixedrange=True),
+                                      tickformat=",.0f", fixedrange=True,
+                                      # start at zero like the bars, or a
+                                      # small dip in baskets looks like a crash
+                                      rangemode="tozero"),
                           hovermode="x unified")
         # Toolbar stays, minus every button that changes an axis range:
         # with fixedrange set they would do nothing, and a dead button is

@@ -191,6 +191,26 @@ def scorecard_with_store(at, verbose, rows):
         scorecard_tab.week_starts = real
 
 
+# Charts opens on the Week over week board. The windowed view under the
+# toggle is the other half of the tab, so run it too or nothing covers it.
+CHARTS_LABEL = "Charts"
+CHARTS_TOGGLE_KEY = "wow_view"
+
+
+def charts_with_toggle_off(at, verbose, rows):
+    tg = [t for t in at.toggle if t.key == CHARTS_TOGGLE_KEY]
+    if not tg:
+        return
+    was = bool(tg[0].value)
+    tg[0].set_value(not was)
+    run(at)
+    summarise(f"{CHARTS_LABEL} (Week over week {'off' if was else 'on'})",
+              at, at.main, verbose, rows)
+    back = [t for t in at.toggle if t.key == CHARTS_TOGGLE_KEY]
+    if back:
+        back[0].set_value(was)
+
+
 def run(at):
     CURRENT_CACHE_CLEAR()
     at.run()
@@ -355,6 +375,8 @@ def main() -> int:
                 summarise(lab, at, at.main, a.verbose, rows)
                 if lab == SCORECARD_LABEL:
                     scorecard_with_store(at, a.verbose, rows)
+                if lab == CHARTS_LABEL:
+                    charts_with_toggle_off(at, a.verbose, rows)
         elif at.tabs and not pills:
             # ---- legacy layout: every tab renders on every run
             print(f"Layout: st.tabs ({len(at.tabs)} tabs)")
@@ -380,6 +402,8 @@ def main() -> int:
                 run(at)
                 print(f"  ran {lab:<22} {time.time() - t1:5.1f}s", flush=True)
                 summarise(lab, at, at.main, a.verbose, rows)
+                if lab == CHARTS_LABEL:
+                    charts_with_toggle_off(at, a.verbose, rows)
         else:
             print("Could not find st.tabs or a section pill strip -- showing the page as one block.")
             summarise("(page)", at, at.main, a.verbose, rows)

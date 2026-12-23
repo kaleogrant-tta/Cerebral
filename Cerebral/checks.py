@@ -173,6 +173,39 @@ def check_dim_event(db):
     report("dim_event: at most one all-stores row per event", PASS if z == 0 else FAIL, f"{z} events")
 
 # ---------------------------------------------------------- reconciliation
+def check_category_vs_basket(dash, weeks=8, tol=0.005):
+    """The Charts tab reads net sales from two tables: dash_category_week
+    (toggle off, and the category bars) and dash_basket_week (the Week over
+    week headline). Both are built from the same sales, so per store and week
+    they should agree. A gap means the tab can show two different net sales
+    figures for one week. WARN only: it flags the gap without blocking the
+    Monday upload."""
+    rows = dash.execute("""
+        with c as (select store_key, iso_year, iso_week, sum(net) net
+                   from dash_category_week group by 1,2,3),
+             b as (select store_key, iso_year, iso_week, sum(net) net
+                   from dash_basket_week group by 1,2,3)
+        select coalesce(c.store_key, b.store_key), coalesce(c.iso_year, b.iso_year),
+               coalesce(c.iso_week, b.iso_week), coalesce(c.net, 0), coalesce(b.net, 0)
+        from c full join b using (store_key, iso_year, iso_week)
+        order by 2 desc, 3 desc, 1""").fetchall()
+    if not rows:
+        report("charts: category net = basket net", WARN, "no rows to compare"); return
+    recent = sorted({(y, w) for _, y, w, _, _ in rows}, reverse=True)[:weeks]
+    worst, n_bad, n = None, 0, 0
+    for sk, y, w, c, b in rows:
+        if (y, w) not in recent: continue
+        n += 1
+        gap = abs(c - b) / max(abs(b), abs(c), 1)
+        if gap > tol: n_bad += 1
+        if worst is None or gap > worst[0]: worst = (gap, sk, y, w, c, b)
+    gap, sk, y, w, c, b = worst
+    detail = (f"{n - n_bad} of {n} store-weeks agree over the last {len(recent)} weeks; "
+              f"biggest gap {gap:.2%} (store {sk}, {y}-W{w:02d}: "
+              f"category ${c:,.0f} vs basket ${b:,.0f})")
+    report("charts: category net = basket net", PASS if n_bad == 0 else WARN, detail)
+
+
 def check_brand_week_vs_fact(dash, db):
     y, w = latest_yw(dash, "dash_brand_week")
     if partial_week(): y, w = step_back(y, w)   # a partial week never reconciles; judge the last complete one
@@ -648,6 +681,7 @@ def main():
     run("event tracker", check_event_tracker, dash)
     run("takeover", check_takeover_calendar, dash); run("stock week", check_stock_week, dash)
     run("category stock", check_category_stock, dash)
+    run("category vs basket", check_category_vs_basket, dash)
     print("-- build-quality guards")
     run("margin sanity", check_margin_sanity, dash); run("days_open", check_days_open, dash)
     run("redemption drop", check_redemption_drop, dash); run("zero-redemption stores", check_store_zero_redemptions, dash); run("loyalty ties", check_loyalty_store_ties, dash)

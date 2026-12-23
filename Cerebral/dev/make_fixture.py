@@ -280,6 +280,15 @@ def build_core(con, P: pd.DataFrame) -> dict:
                 cw.loc[m, "floor_units_end"] = int(round(
                     float(usual.floor_units_end.mean()) * _stock * (.8 if _stock < 1 else 1)))
     # ---- GM Scorecard stock-context scenarios (end) ---------------------
+    # Basket net must equal the category lines it is made of, as it does on
+    # real data (a basket total is the sum of its own lines). Recomputed here,
+    # after the scenarios above have changed some category sales, so the two
+    # tables never disagree about a week's net sales.
+    _k = ["store_key", "iso_year", "iso_week", "channel"]
+    _tot = cw.groupby(_k, as_index=False).agg(net_all=("net", "sum"))
+    bw = bw.drop(columns="net_all").merge(_tot, on=_k, how="left")
+    if "net_all" in cw.columns:
+        cw = cw.drop(columns="net_all").merge(_tot, on=_k, how="left")
     cw = cw[["store_key", "iso_year", "iso_week", "channel", "category", "net", "gm",
              "units", "baskets_with", "baskets", "days_open", "net_all", "avg_lines",
              "skus_in_stock", "skus_out", "floor_units_end"]]

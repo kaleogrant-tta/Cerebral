@@ -43,7 +43,49 @@ def _pct1(cur, prev):
 
 
 def _money_delta(d) -> str:
+    if d != d:                                 # NaN
+        return ""
     return f"{'+' if d >= 0 else '\u2212'}${abs(d):,.0f}"
+
+
+def _money(v) -> str:
+    """$217,606 - thousands commas, minus sign in front of the dollar sign."""
+    if v != v:
+        return ""
+    return f"{'\u2212' if v < 0 else ''}${abs(v):,.0f}"
+
+
+def _pct_txt(v) -> str:
+    return "" if v != v else f"{v:+.1f}%"
+
+
+def _share_txt(v) -> str:
+    return "" if v != v else f"{v:.1f}%"
+
+
+def _points_txt(v) -> str:
+    return "" if v != v else f"{v:+.1f}"
+
+
+def _count_txt(v) -> str:
+    return "" if v != v else f"{v:,.0f}"
+
+
+def _table(frame: pd.DataFrame, labels: dict, fmt: dict) -> None:
+    """One week-over-week table. The numbers stay numbers (so a click on a
+    header still sorts properly); `fmt` only decides how each one is written,
+    because the grid's own "$%d" format cannot add thousands commas."""
+    st.dataframe(frame.style.format(fmt, na_rep=""), hide_index=True,
+                 width="stretch", column_config=labels)
+
+
+def brand_movers(b2: pd.DataFrame, n: int = 8):
+    """(up, down): the n biggest dollar rises and the n biggest dollar falls.
+    A brand only appears under "Down" if it really fell - in a week when few
+    brands fell, the list is short instead of being padded with risers."""
+    up = b2[b2.d_net > 0].sort_values("d_net", ascending=False).head(n)
+    down = b2[b2.d_net < 0].sort_values("d_net").head(n)
+    return up, down
 
 
 def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
@@ -230,17 +272,13 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
             st2["d_atv"] = _pct(st2.atv_cur, st2.atv_prev)
             show = st2.sort_values("net_cur", ascending=False)[
                 ["store", "net_cur", "net_prev", "d_net", "d_pct", "d_bk", "d_atv"]]
-            st.dataframe(
-                show, hide_index=True, width="stretch",
-                column_config={
-                    "store": "Store",
-                    "net_cur": st.column_config.NumberColumn("This week", format="$%d"),
-                    "net_prev": st.column_config.NumberColumn("Last week", format="$%d"),
-                    "d_net": st.column_config.NumberColumn("\u0394 $", format="$%d"),
-                    "d_pct": st.column_config.NumberColumn("\u0394 net %", format="%+.1f%%"),
-                    "d_bk": st.column_config.NumberColumn("\u0394 baskets %", format="%+.1f%%"),
-                    "d_atv": st.column_config.NumberColumn("\u0394 avg basket %", format="%+.1f%%"),
-                })
+            _table(show,
+                   {"store": "Store", "net_cur": "This week",
+                    "net_prev": "Last week", "d_net": "Change ($)",
+                    "d_pct": "Sales change", "d_bk": "Baskets change",
+                    "d_atv": "Avg basket change"},
+                   {"net_cur": _money, "net_prev": _money, "d_net": _money_delta,
+                    "d_pct": _pct_txt, "d_bk": _pct_txt, "d_atv": _pct_txt})
         else:
             st.markdown('<p class="note">One store selected \u2014 the headline '
                         'cards above are that store.</p>', unsafe_allow_html=True)
@@ -251,19 +289,19 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
         ch2["d_pct"] = _pct(ch2.net_cur, ch2.net_prev)
         ch2["d_bk"] = _pct(ch2.baskets_cur, ch2.baskets_prev)
         ch2["share"] = ch2.net_cur / ch2.net_cur.sum() * 100 if ch2.net_cur.sum() else np.nan
-        st.dataframe(
-            ch2.sort_values("net_cur", ascending=False)[
-                ["channel", "net_cur", "net_prev", "d_pct", "baskets_cur", "d_bk", "share"]],
-            hide_index=True, width="stretch",
-            column_config={
-                "channel": "Channel",
-                "net_cur": st.column_config.NumberColumn("This week", format="$%d"),
-                "net_prev": st.column_config.NumberColumn("Last week", format="$%d"),
-                "d_pct": st.column_config.NumberColumn("\u0394 net %", format="%+.1f%%"),
-                "baskets_cur": st.column_config.NumberColumn("Baskets", format="%d"),
-                "d_bk": st.column_config.NumberColumn("\u0394 baskets %", format="%+.1f%%"),
-                "share": st.column_config.NumberColumn("Share of net", format="%.1f%%"),
-            })
+        _table(ch2.sort_values("net_cur", ascending=False)[
+                   ["channel", "net_cur", "net_prev", "d_pct", "baskets_cur", "d_bk", "share"]],
+               # Headers kept short: this table shares its row with the chart,
+               # and longer ones push the last column out of sight.
+               {"channel": "Channel", "net_cur": "This week",
+                "net_prev": "Last week",
+                "d_pct": st.column_config.Column(
+                    "Change", help="Change in net sales versus last week."),
+                "baskets_cur": "Baskets", "d_bk": "Baskets change",
+                "share": st.column_config.Column(
+                    "Share", help="This channel's share of this week's net sales.")},
+               {"net_cur": _money, "net_prev": _money, "d_pct": _pct_txt,
+                "baskets_cur": _count_txt, "d_bk": _pct_txt, "share": _share_txt})
 
     with R:
         st.markdown("##### Where the change came from")
@@ -277,7 +315,12 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
             text=[_money_delta(v) for v in bars.d_net], textposition="outside",
             cliponaxis=False,
             hovertemplate="%{y}<br>%{x:$+,.0f} vs last week<extra></extra>"))
-        fig.update_layout(xaxis=dict(title="\u0394 net $", tickformat="$~s",
+        # Room past the longest bar each way, so a dollar label never lands on
+        # top of the category name beside it.
+        _lo, _hi = min(float(bars.d_net.min()), 0.0), max(float(bars.d_net.max()), 0.0)
+        _pad = ((_hi - _lo) or 1.0) * .5
+        fig.update_layout(xaxis=dict(title="Change in net sales", tickformat="$~s",
+                                     range=[_lo - _pad if _lo < 0 else 0, _hi + _pad if _hi > 0 else 0],
                                      zeroline=True, zerolinecolor=muted),
                           yaxis=dict(title=""), showlegend=False,
                           margin=dict(l=10, r=60, t=10, b=30))
@@ -302,27 +345,33 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
     has_stock = cat2.skus_out.notna().any()
     cols = ["category", "net_cur", "net_prev", "d_net", "d_pct", "d_units",
             "pen_cur", "d_pen"] + (["skus_out"] if has_stock else [])
-    st.dataframe(
-        cat2[cols], hide_index=True, width="stretch",
-        column_config={
+    _table(
+        cat2[cols],
+        {
             "category": "Category",
-            "net_cur": st.column_config.NumberColumn("This week", format="$%d"),
-            "net_prev": st.column_config.NumberColumn("Last week", format="$%d"),
-            "d_net": st.column_config.NumberColumn("\u0394 $", format="$%d"),
-            "d_pct": st.column_config.NumberColumn("\u0394 net %", format="%+.1f%%"),
-            "d_units": st.column_config.NumberColumn("\u0394 units %", format="%+.1f%%"),
-            "pen_cur": st.column_config.NumberColumn(
-                "Penetration", format="%.1f%%",
-                help="Share of baskets this week holding the category. "
-                     + (tip("penetration") or "")),
-            "d_pen": st.column_config.NumberColumn("\u0394 pen (pp)", format="%+.1f"),
-            "skus_out": st.column_config.NumberColumn(
-                "SKUs out", format="%d",
+            "net_cur": "This week",
+            "net_prev": "Last week",
+            "d_net": "Change ($)",
+            "d_pct": "Sales change",
+            "d_units": "Units change",
+            "pen_cur": st.column_config.Column(
+                "Share of baskets",
+                help="Share of baskets this week holding the category "
+                     "(\"penetration\"). " + (tip("penetration") or "")),
+            "d_pen": st.column_config.Column(
+                "Change in share (points)",
+                help="This week's share of baskets minus last week's, in "
+                     "percentage points: 48.1% after 51.8% is \u22123.7."),
+            "skus_out": st.column_config.Column(
+                "Out of stock",
                 help="Products of this category that were out of stock on the "
                      "floor at some point this week (summed over the stores "
                      "selected). A drop with a high number here is a supply "
                      "problem, not a demand one."),
-        })
+        },
+        {"net_cur": _money, "net_prev": _money, "d_net": _money_delta,
+         "d_pct": _pct_txt, "d_units": _pct_txt, "pen_cur": _share_txt,
+         "d_pen": _points_txt, "skus_out": _count_txt})
 
     # -------------------------------------------------------------- brands
     if not brw.empty:
@@ -332,23 +381,27 @@ def render(q, keys: list[int], stores: dict, weeks: pd.DataFrame,
         b2["d_net"] = b2.net_cur - b2.net_prev
         b2["d_pct"] = _pct(b2.net_cur, b2.net_prev)
         b2 = b2[(b2.net_cur + b2.net_prev) > 0]
-        cfg = {
-            "brand": "Brand",
-            "net_cur": st.column_config.NumberColumn("This week", format="$%d"),
-            "net_prev": st.column_config.NumberColumn("Last week", format="$%d"),
-            "d_net": st.column_config.NumberColumn("\u0394 $", format="$%d"),
-            "d_pct": st.column_config.NumberColumn("\u0394 %", format="%+.1f%%"),
-        }
+        cfg = {"brand": "Brand", "net_cur": "This week", "net_prev": "Last week",
+               "d_net": "Change ($)", "d_pct": "Change (%)"}
+        bfmt = {"net_cur": _money, "net_prev": _money, "d_net": _money_delta,
+                "d_pct": _pct_txt}
         bl, br = st.columns(2)
         keep = ["brand", "net_cur", "net_prev", "d_net", "d_pct"]
+        ups, downs = brand_movers(b2)
         with bl:
             st.caption("Up")
-            st.dataframe(b2.sort_values("d_net", ascending=False).head(8)[keep],
-                         hide_index=True, width="stretch", column_config=cfg)
+            if ups.empty:
+                st.markdown('<p class="note">No brand sold more than last week.</p>',
+                            unsafe_allow_html=True)
+            else:
+                _table(ups[keep], cfg, bfmt)
         with br:
             st.caption("Down")
-            st.dataframe(b2.sort_values("d_net").head(8)[keep],
-                         hide_index=True, width="stretch", column_config=cfg)
+            if downs.empty:
+                st.markdown('<p class="note">No brand sold less than last week.</p>',
+                            unsafe_allow_html=True)
+            else:
+                _table(downs[keep], cfg, bfmt)
         st.markdown('<p class="note">Ranked by dollar change, so a big brand '
                     'with a small swing can outrank a small brand that halved. '
                     'Brands with no sales in either week are left out.</p>',

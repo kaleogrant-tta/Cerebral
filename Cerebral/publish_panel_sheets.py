@@ -30,10 +30,18 @@ TABS (in-store sales only, returns left out, same ISO weeks as agg_category_week
                               any channel, whole loaded history) fell in this week
       returning_customers     the rest
       baskets_new, baskets_returning, margin_new, margin_returning
+      customers_all, new_customers_all, returning_customers_all,
+      baskets_new_all, baskets_returning_all, margin_new_all, margin_returning_all
+                              the same split over EVERY customer key, including
+                              the name-hash keys given to people with no loyalty id
       Customer counts under MIN_CUSTOMERS are left blank.
-      Caveats: only customers captured at check-in with a loyalty id are
-      counted, so this is a share of traffic, not all of it. Early weeks of a
-      store's history overstate "new" because there is no earlier history.
+      Which to use: a first-time visitor rarely has a loyalty id yet, so the
+      loyalty-id columns see almost no new customers (61 across all four
+      stores in ISO 2026 week 49). Use the _all columns for "how many new
+      people came in". They lean low, because two people with the same name
+      share one name-hash key and the second one looks like a returner, so
+      trust the trend more than the level. Early weeks of a store's history
+      overstate "new" because there is no earlier history.
 
   agg_flower_size_week   one row per store x ISO week x pack size
       size_bucket   1g | 3.5g (eighth) | 7g (quarter) | 14g (half oz) |
@@ -150,7 +158,7 @@ def build_newret(con: duckdb.DuckDBPyConnection, min_customers: int = MIN_CUSTOM
                    arg_min(iso_year, txn_ts) AS fy,
                    arg_min(iso_week, txn_ts) AS fw
             FROM fact_basket
-            WHERE NOT is_return AND customer_key IS NOT NULL AND {RESOLVED}
+            WHERE NOT is_return AND customer_key IS NOT NULL
             GROUP BY 1
         ),
         b AS (
@@ -177,7 +185,14 @@ def build_newret(con: duckdb.DuckDBPyConnection, min_customers: int = MIN_CUSTOM
                COUNT(*) FILTER (WHERE resolved AND is_new)                    AS baskets_new,
                COUNT(*) FILTER (WHERE resolved AND NOT is_new)                AS baskets_returning,
                ROUND(COALESCE(SUM(basket_margin) FILTER (WHERE resolved AND is_new), 0), 2)     AS margin_new,
-               ROUND(COALESCE(SUM(basket_margin) FILTER (WHERE resolved AND NOT is_new), 0), 2) AS margin_returning
+               ROUND(COALESCE(SUM(basket_margin) FILTER (WHERE resolved AND NOT is_new), 0), 2) AS margin_returning,
+               COUNT(DISTINCT customer_key) FILTER (WHERE known)              AS customers_all,
+               COUNT(DISTINCT customer_key) FILTER (WHERE known AND is_new)       AS new_customers_all,
+               COUNT(DISTINCT customer_key) FILTER (WHERE known AND NOT is_new)   AS returning_customers_all,
+               COUNT(*) FILTER (WHERE known AND is_new)                       AS baskets_new_all,
+               COUNT(*) FILTER (WHERE known AND NOT is_new)                   AS baskets_returning_all,
+               ROUND(COALESCE(SUM(basket_margin) FILTER (WHERE known AND is_new), 0), 2)     AS margin_new_all,
+               ROUND(COALESCE(SUM(basket_margin) FILTER (WHERE known AND NOT is_new), 0), 2) AS margin_returning_all
         FROM g GROUP BY 1,2,3
         ORDER BY iso_year DESC, iso_week DESC, store_key
     """).df()
@@ -185,7 +200,10 @@ def build_newret(con: duckdb.DuckDBPyConnection, min_customers: int = MIN_CUSTOM
     # with the basket and margin figures that describe the same few people
     for cnt, deps in (("new_customers", ["baskets_new", "margin_new"]),
                       ("returning_customers", ["baskets_returning", "margin_returning"]),
-                      ("customers_resolved", [])):
+                      ("customers_resolved", []),
+                      ("new_customers_all", ["baskets_new_all", "margin_new_all"]),
+                      ("returning_customers_all", ["baskets_returning_all", "margin_returning_all"]),
+                      ("customers_all", [])):
         small = df[cnt] < min_customers
         for c in [cnt] + deps:
             df[c] = df[c].astype(object).where(~small, None)
@@ -281,10 +299,13 @@ def report(con: duckdb.DuckDBPyConnection, tabs: dict[str, pd.DataFrame], names:
     for _, r in nw.iterrows():
         b = int(r["baskets"]) or 1
         label = "all stores" if int(r["store_key"]) == 0 else f"store {int(r['store_key'])}"
-        new_c = "blank (under %d)" % MIN_CUSTOMERS if r["new_customers"] is None or pd.isna(r["new_customers"]) else f"{int(r['new_customers']):,}"
-        ret_c = "blank" if r["returning_customers"] is None or pd.isna(r["returning_customers"]) else f"{int(r['returning_customers']):,}"
-        print(f"    {label:<10} {b:>6,} baskets | with a customer {int(r['baskets_with_customer'])/b:5.1%}"
-              f" | with a loyalty id {int(r['baskets_resolved'])/b:5.1%} | new {new_c} | returning {ret_c}")
+        def _n(col):
+            v = r[col]
+            return "blank" if v is None or pd.isna(v) else f"{int(v):,}"
+        print(f"    {label:<10} {b:>6,} baskets | with a loyalty id {int(r['baskets_resolved'])/b:5.1%}"
+              f" | loyalty ids only: new {_n('new_customers')}, returning {_n('returning_customers')}"
+              f" | every customer key: new {_n('new_customers_all')}, returning {_n('returning_customers_all')}")
+    print(f"    (blank = under {MIN_CUSTOMERS} customers, left out on purpose)")
 
     print("\n  CHECK 3 - flower pack sizes read from product names (whole history, in-store)")
     tot = float(names["net_sales"].sum()) or 1.0

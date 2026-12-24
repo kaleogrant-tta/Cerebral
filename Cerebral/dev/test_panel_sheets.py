@@ -128,11 +128,15 @@ def test_newret_table():
     assert (w2.customers_resolved, w2.new_customers, w2.returning_customers) == (1, 1, 0)
     assert (w2.baskets_new, w2.baskets_returning) == (2, 0)
     assert (w2.margin_new, w2.margin_returning) == (22.0, 0.0)
+    # every customer key: 111 and the name-hash customer Habc are both new in week 2
+    assert (w2.customers_all, w2.new_customers_all, w2.returning_customers_all) == (2, 2, 0)
+    assert (w2.baskets_new_all, w2.margin_new_all) == (3, 30.0)       # baskets 1, 2, 4
     # week 3 in-store: baskets 5 (111, returning), 6 (222, new), 8 (333, new: first purchase
     # was the delivery order the day before, in the same week)
     assert (w3.baskets, w3.baskets_with_customer, w3.baskets_resolved) == (3, 3, 3)
     assert (w3.customers_resolved, w3.new_customers, w3.returning_customers) == (3, 2, 1)
     assert (w3.margin_new, w3.margin_returning) == (15.0, 7.0)
+    assert (w3.customers_all, w3.new_customers_all, w3.returning_customers_all) == (3, 2, 1)
     # the all-stores row (store_key 0) equals store 4 here, the only store
     all3 = n[(n.store_key == 0) & (n.iso_week == 3)].iloc[0]
     assert (all3.baskets, all3.new_customers) == (3, 2)
@@ -142,6 +146,7 @@ def test_newret_small_cells_are_blank():
     n = pp.build_newret(_src())                      # default threshold of 25
     assert n["new_customers"].isna().all() and n["margin_new"].isna().all()
     assert n["returning_customers"].isna().all()
+    assert n["new_customers_all"].isna().all() and n["margin_new_all"].isna().all()
     assert (n["baskets"] > 0).all()                  # plain basket counts stay
 
 

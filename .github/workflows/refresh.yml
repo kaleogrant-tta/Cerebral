@@ -68,6 +68,18 @@ jobs:
           TTA_DRIVE_REPORTS: ${{ secrets.TTA_DRIVE_REPORTS }}
         run: python addon_shortlist.py --db /tmp/tta_work/tta.duckdb --out /tmp/tta_work/addon_shortlist.xlsx --upload
 
+      # Idea-panel tabs in the Google Sheet (agg_hour_week, agg_newret_week,
+      # agg_flower_size_week): in-store totals by hour, new vs returning
+      # customers, and flower by pack size. Totals only, no customer keys.
+      # Reads the database read-only and builds everything before it touches
+      # the Sheet. continue-on-error: a problem here never blocks the dashboard.
+      - name: Publish idea-panel tabs to Sheets
+        continue-on-error: true
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          TTA_SHEET_ID:      ${{ secrets.TTA_SHEET_ID }}
+        run: python publish_panel_sheets.py --src /tmp/tta_work/tta.duckdb
+
       # Build the dashboard file (no upload here - publish_vm.py ships it)
       - name: Publish dashboard file
         run: python publish.py --db /tmp/tta_work/tta.duckdb

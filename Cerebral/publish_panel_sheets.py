@@ -37,7 +37,9 @@ TABS (in-store sales only, returns left out, same ISO weeks as agg_category_week
 
   agg_flower_size_week   one row per store x ISO week x pack size
       size_bucket   1g | 3.5g (eighth) | 7g (quarter) | 14g (half oz) |
-                    28g (ounce) | other size | size not in name
+                    28g (ounce) | over 28g (bulk) | other size | size not in name
+                    ("over 28g" is the 56g / 70g / 84g bags; "other size" is
+                    odd packs such as 4g moon rocks)
       units, net_sales, gross_margin, baskets_containing
       The size is read out of the product name. --dry-run prints how much of
       flower sales could not be sized and the top product names that failed.
@@ -77,7 +79,7 @@ FORBIDDEN_COL = re.compile(r"(customer_key|customer_id|basket_id|phone|email|add
 # flower pack size, read from the product name
 # ---------------------------------------------------------------------------
 BUCKETS = ["1g", "3.5g (eighth)", "7g (quarter)", "14g (half oz)", "28g (ounce)",
-           "other size", "size not in name"]
+           "over 28g (bulk)", "other size", "size not in name"]
 _STANDARD = [(1.0, "1g"), (3.5, "3.5g (eighth)"), (7.0, "7g (quarter)"),
              (14.0, "14g (half oz)"), (28.0, "28g (ounce)")]
 
@@ -94,6 +96,8 @@ def _from_grams(g: float) -> str:
     for std, name in _STANDARD:
         if abs(g - std) <= 0.06 * std + 0.01:      # 3.5 vs 3.54, 28 vs 28.3
             return name
+    if g > 28.0 * 1.06 + 0.01:                     # 56g, 70g, 84g bags
+        return "over 28g (bulk)"
     return "other size"
 
 
@@ -231,20 +235,35 @@ def build_all(con: duckdb.DuckDBPyConnection) -> tuple[dict[str, pd.DataFrame], 
 # ---------------------------------------------------------------------------
 # report (what --dry-run prints; also printed on a real run)
 # ---------------------------------------------------------------------------
+def pick_full_week(recent) -> tuple[int, int]:
+    """recent = [(iso_year, iso_week, baskets), ...] newest first. Returns the
+    newest week with at least half the baskets of the biggest one listed."""
+    top = max(int(r[2]) for r in recent)
+    for yy, ww, n in recent:
+        if int(n) * 2 >= top:
+            return int(yy), int(ww)
+    return int(recent[0][0]), int(recent[0][1])
+
+
 def report(con: duckdb.DuckDBPyConnection, tabs: dict[str, pd.DataFrame], names: pd.DataFrame) -> None:
     hour, newret, flower = (tabs[t] for t in TABS)
-    last = con.execute(f"""SELECT iso_year, iso_week FROM fact_basket
-                           WHERE NOT is_return AND channel = '{CHANNEL}'
-                           ORDER BY 1 DESC, 2 DESC LIMIT 1""").fetchone()
-    if not last:
+    recent = con.execute(f"""SELECT iso_year, iso_week, COUNT(*) AS n FROM fact_basket
+                             WHERE NOT is_return AND channel = '{CHANNEL}'
+                             GROUP BY 1, 2 ORDER BY 1 DESC, 2 DESC LIMIT 6""").fetchall()
+    if not recent:
         print("  no in-store sales found in this database")
         return
-    y, w = int(last[0]), int(last[1])
-    print(f"  newest week in this database: ISO {y} week {w}")
+    # An old copy of the database can end on a sliver of a week (a few dozen
+    # baskets). The checks below use the newest week that looks whole: at
+    # least half the size of the biggest of the last six.
+    y, w = pick_full_week(recent)
+    print(f"  newest week in this database: ISO {int(recent[0][0])} week {int(recent[0][1])}")
+    if (y, w) != (int(recent[0][0]), int(recent[0][1])):
+        print(f"  that week is only a sliver here, so the checks use ISO {y} week {w}")
     for tab in TABS:
         print(f"  {tab:<22} {len(tabs[tab]):>7,} rows")
 
-    print("\n  CHECK 1 - hours add up to the week (newest week, in-store baskets)")
+    print(f"\n  CHECK 1 - hours add up to the week (ISO {y} week {w}, in-store baskets)")
     has_agg = con.execute("SELECT COUNT(*) FROM duckdb_tables() WHERE table_name='agg_category_week'").fetchone()[0]
     for sk in sorted(hour["store_key"].unique()):
         mine = int(hour[(hour.store_key == sk) & (hour.iso_year == y) & (hour.iso_week == w)]["baskets"].sum())
@@ -257,7 +276,7 @@ def report(con: duckdb.DuckDBPyConnection, tabs: dict[str, pd.DataFrame], names:
                 line += f" | agg_category_week says {int(ref):,} -> " + ("MATCH" if int(ref) == mine else "DIFFERENT")
         print(line)
 
-    print("\n  CHECK 2 - how much of the traffic new/returning can see (newest week)")
+    print(f"\n  CHECK 2 - how much of the traffic new/returning can see (ISO {y} week {w})")
     nw = newret[(newret.iso_year == y) & (newret.iso_week == w)]
     for _, r in nw.iterrows():
         b = int(r["baskets"]) or 1
@@ -273,7 +292,7 @@ def report(con: duckdb.DuckDBPyConnection, tabs: dict[str, pd.DataFrame], names:
     for bkt in BUCKETS:
         v = float(by.get(bkt, 0.0))
         print(f"    {bkt:<18} {v/tot:6.1%} of flower sales")
-    miss = names[names["size_bucket"].isin(["size not in name", "other size"])].sort_values("net_sales", ascending=False)
+    miss = names[names["size_bucket"].isin(["size not in name", "other size", "over 28g (bulk)"])].sort_values("net_sales", ascending=False)
     unsized = float(names.loc[names["size_bucket"] == "size not in name", "net_sales"].sum()) / tot
     print(f"    could not be sized: {unsized:.1%} of flower sales")
     if len(miss):

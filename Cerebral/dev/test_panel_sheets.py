@@ -86,6 +86,12 @@ def _src():
     ("Mini Mart Flower 7 grams", "7g (quarter)"),
     ("Back Home Flower 1g", "1g"),
     ("Smalls Flower 4.2g", "other size"),
+    ("SpaceBuds Moon Rocks Flower Blueberry Muffin 4g", "other size"),
+    ("Find Flower Universe OG 70g", "over 28g (bulk)"),
+    ("Find Flower Cherry Patties 70G", "over 28g (bulk)"),
+    ("Hepworth Flower Bubble Fritter 56g", "over 28g (bulk)"),
+    ("HVH Flower Farmers Blend 84g", "over 28g (bulk)"),
+    ("Big Bag Flower 2oz", "over 28g (bulk)"),
     ("House Flower Mystery Jar", "size not in name"),
     ("Strain OG #18 Flower", "size not in name"),
     (None, "size not in name"),
@@ -160,3 +166,12 @@ def test_no_identifying_columns_and_report_runs(capsys):
     pp.report(con, tabs, names)
     out = capsys.readouterr().out
     assert "ISO 2026 week 3" in out and "could not be sized" in out
+
+
+def test_pick_full_week_skips_a_sliver():
+    # newest week has 68 baskets against about 10,000 in a normal week: use the one before
+    assert pp.pick_full_week([(2026, 50, 68), (2026, 49, 9800), (2026, 48, 8100)]) == (2026, 49)
+    # a normal newest week is kept, even if it is a quieter one
+    assert pp.pick_full_week([(2026, 51, 9000), (2026, 50, 10100)]) == (2026, 51)
+    # year boundary
+    assert pp.pick_full_week([(2027, 1, 40), (2026, 53, 9500)]) == (2026, 53)
